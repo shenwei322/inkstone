@@ -138,8 +138,8 @@ func main() {
 	// 定时发布扫描器：每分钟把到点的 scheduled 文章改成 published。
 	// 在 goroutine 里跑，进程退出时由 defer 里 Stop() 收尾。
 	scheduledPublisher := service.NewScheduledPublisher(articleRepo)
-	adminHandler := handler.NewAdminHandler(adminSvc, userRepo, articleSvc, articleRepo, commentSvc, logSvc)
-	taxonomyHandler := handler.NewTaxonomyHandler(taxonomyRepo)
+	adminHandler := handler.NewAdminHandler(adminSvc, articleSvc, commentSvc, logSvc)
+	taxonomyHandler := handler.NewTaxonomyHandler(taxonomySvc)
 	// 内容导入导出：与 BackupService（全站快照）是两套东西，见
 	// service.ExportImportService 顶部的说明。
 	exportHandler := handler.NewExportHandler(exportSvc, logSvc)
@@ -148,7 +148,7 @@ func main() {
 	commentHandler := handler.NewCommentHandler(commentSvc, tokens, captchaSvc, apiLimiter, logSvc)
 	reactionHandler := handler.NewReactionHandler(reactionSvc)
 	rssHandler := handler.NewRSSHandler(articleSvc, cfg.FrontendURL, settingsSvc)
-	sitemapHandler := handler.NewSitemapHandler(articleSvc, pageSvc, taxonomyRepo, cfg.FrontendURL)
+	sitemapHandler := handler.NewSitemapHandler(articleSvc, pageSvc, taxonomySvc, cfg.FrontendURL)
 	settingsHandler := handler.NewSettingsHandler(settingsSvc, mailerSvc, emailCodeSvc, captchaSvc, logSvc)
 	lapProxyHandler := handler.NewLapProxyHandler(settingsSvc)
 	powHandler := handler.NewPowHandler(powSvc)

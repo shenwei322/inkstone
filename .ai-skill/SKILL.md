@@ -87,7 +87,7 @@ handler → service → repository → model
 - handler 只做**参数绑定 + 调用 service + 响应**
 - 业务校验、权限判断全部在 **service**
 - 数据库操作只在 **repository**
-- 不要在 handler 里直接写 SQL/GORM 查询（唯一例外见 `internal/handler/admin_handler.go` 中已有的少量直接 repo 调用，属于历史遗留，新代码请走 service）
+- 不要在 handler 里直接写 SQL/GORM 查询。**当前 handler 已不再注入任何 repository**（Beta1.29 后清理：`AdminHandler` 的用户列表 / 删除文章改走 `AdminService.ListUsers` / `ArticleService.DeleteAny`，`TaxonomyHandler` 与 `SitemapHandler` 改走 `TaxonomyService.ListCategories/ListTags`）。新代码同样走 service；handler 仍可使用 repository 的查询 DTO（如 `ArticleQuery`）与错误哨兵（如 `ErrNotFound`），但不要持有 repository 实例。
 
 ### 2. 错误处理约定
 - 定义领域错误（如 `ErrForbidden`、`ErrNotFound`、`ErrUserBanned`）

@@ -14,16 +14,14 @@ import (
 )
 
 type AdminHandler struct {
-	admin       *service.AdminService
-	users       *repository.UserRepository
-	articles    *service.ArticleService
-	articleRepo *repository.ArticleRepository
-	comments    *service.CommentService
-	logs        *service.LogService
+	admin    *service.AdminService
+	articles *service.ArticleService
+	comments *service.CommentService
+	logs     *service.LogService
 }
 
-func NewAdminHandler(admin *service.AdminService, users *repository.UserRepository, articles *service.ArticleService, articleRepo *repository.ArticleRepository, comments *service.CommentService, logs *service.LogService) *AdminHandler {
-	return &AdminHandler{admin: admin, users: users, articles: articles, articleRepo: articleRepo, comments: comments, logs: logs}
+func NewAdminHandler(admin *service.AdminService, articles *service.ArticleService, comments *service.CommentService, logs *service.LogService) *AdminHandler {
+	return &AdminHandler{admin: admin, articles: articles, comments: comments, logs: logs}
 }
 
 // Stats handles GET /admin/stats.
@@ -40,7 +38,7 @@ func (h *AdminHandler) Stats(c *gin.Context) {
 func (h *AdminHandler) ListUsers(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
-	users, total, err := h.users.List(page, pageSize, c.Query("q"))
+	users, total, err := h.admin.ListUsers(page, pageSize, c.Query("q"))
 	if err != nil {
 		errorResponse(c, err)
 		return
@@ -518,7 +516,7 @@ func (h *AdminHandler) DeleteArticle(c *gin.Context) {
 	if article, err := h.articles.GetByID(uint(id)); err == nil {
 		title = article.Title
 	}
-	if err := h.articleRepo.DeleteAny(uint(id)); err != nil {
+	if err := h.articles.DeleteAny(uint(id)); err != nil {
 		recordOp(h.logs, c, model.LogCategoryArticle, "删除文章", fmt.Sprintf("文章 #%d", id), false)
 		if errors.Is(err, repository.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "文章不存在"})

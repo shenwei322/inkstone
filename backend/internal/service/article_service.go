@@ -323,6 +323,14 @@ func (s *ArticleService) Purge(articleID uint) error {
 	return s.articles.Purge(articleID)
 }
 
+// DeleteAny 软删除任意文章，不校验作者。
+//
+// 管理员在用户详情里删别人的文章走这里；作者自己删文章走 Delete（会校验
+// 作者归属）。两者都是软删除，进回收站后还能还原。
+func (s *ArticleService) DeleteAny(articleID uint) error {
+	return s.articles.DeleteAny(articleID)
+}
+
 // Trash 返回回收站文章与总数。
 func (s *ArticleService) Trash(page, pageSize int) ([]model.Article, int64, error) {
 	return s.articles.ListTrash(page, pageSize)

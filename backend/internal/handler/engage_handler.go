@@ -8,15 +8,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/shenwei/inkstone/backend/internal/middleware"
 	"github.com/shenwei/inkstone/backend/internal/model"
-	"github.com/shenwei/inkstone/backend/internal/repository"
 	"github.com/shenwei/inkstone/backend/internal/service"
 )
 
 type TaxonomyHandler struct {
-	taxonomy *repository.TaxonomyRepository
+	taxonomy *service.TaxonomyService
 }
 
-func NewTaxonomyHandler(taxonomy *repository.TaxonomyRepository) *TaxonomyHandler {
+func NewTaxonomyHandler(taxonomy *service.TaxonomyService) *TaxonomyHandler {
 	return &TaxonomyHandler{taxonomy: taxonomy}
 }
 

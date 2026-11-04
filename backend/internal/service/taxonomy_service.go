@@ -21,6 +21,16 @@ func NewTaxonomyService(taxonomy *repository.TaxonomyRepository) *TaxonomyServic
 	return &TaxonomyService{taxonomy: taxonomy}
 }
 
+// ListCategories 返回分类及其文章数（前台分类页、sitemap 共用）。
+func (s *TaxonomyService) ListCategories() ([]repository.CategoryCount, error) {
+	return s.taxonomy.ListCategories()
+}
+
+// ListTags 返回标签及其文章数（前台标签页、sitemap 共用）。
+func (s *TaxonomyService) ListTags() ([]repository.TagCount, error) {
+	return s.taxonomy.ListTags()
+}
+
 // CreateTag 新建标签（同名标签存在时返回既有记录）。
 func (s *TaxonomyService) CreateTag(name string) (*model.Tag, error) {
 	if err := validateTagName(name); err != nil {

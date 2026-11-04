@@ -14,14 +14,14 @@ import (
 type SitemapHandler struct {
 	articles    *service.ArticleService
 	pages       *service.PageService
-	taxonomy    *repository.TaxonomyRepository
+	taxonomy    *service.TaxonomyService
 	frontendURL string
 }
 
 func NewSitemapHandler(
 	articles *service.ArticleService,
 	pages *service.PageService,
-	taxonomy *repository.TaxonomyRepository,
+	taxonomy *service.TaxonomyService,
 	frontendURL string,
 ) *SitemapHandler {
 	return &SitemapHandler{articles: articles, pages: pages, taxonomy: taxonomy, frontendURL: frontendURL}
