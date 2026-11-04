@@ -180,6 +180,16 @@ func (b *idleTimeoutBody) Close() error {
 //
 // 注意不能无条件封禁内网：UPDATE_GITHUB_API 等允许指向自建内网代理，
 // 因此由 cfg.AllowPrivateHosts 显式放行，默认严格。
+// errUpdateBlockedHost 是更新下载 SSRF 拦截的哨兵错误。
+// 它属于「每次重试结果都相同」的确定性失败，download 会因此跳过退避重试。
+var errUpdateBlockedHost = errors.New("更新下载目标被 SSRF 防护拒绝")
+
+// isSSRFGuardError 判断一次 Do() 失败是否源于 SSRF 拦截（含重定向逐跳校验）。
+// http.Client 总会把拨号/重定向错误包成 *url.Error，这里剥壳后比对哨兵。
+func isSSRFGuardError(err error) bool {
+	return errors.Is(err, errUpdateBlockedHost)
+}
+
 func (c *httpClient) applySSRFGuard(client *http.Client) {
 	client.Transport = &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -197,13 +207,12 @@ func (c *httpClient) applySSRFGuard(client *http.Client) {
 			for _, ip := range ips {
 				if !isPublicIP(ip) {
 					if isFakeIPRange(ip) {
-						return nil, fmt.Errorf(
-							"更新下载目标 %s 解析到 %s，这是代理软件（Clash/Mihomo 等）的 fake-ip 虚拟地址，"+
-								"本机无法直连。请在代理里把 %s 加入直连/真实 IP 解析规则，"+
-								"或改走镜像前缀 UPDATE_IMAGE_MIRROR（默认 gh-proxy，不依赖本机 DNS）",
-							host, ip, host)
+						return nil, fmt.Errorf("%w：%s 解析到 %s，这是代理软件（Clash/Mihomo 等）的 fake-ip 虚拟地址，"+
+							"本机无法直连。请在代理里把 %s 加入直连/真实 IP 解析规则，"+
+							"或改走镜像前缀 UPDATE_IMAGE_MIRROR（默认 gh-proxy，不依赖本机 DNS）",
+							errUpdateBlockedHost, host, ip, host)
 					}
-					return nil, fmt.Errorf("更新下载目标 %s 解析到非公网地址 %s，已拒绝（如需使用内网更新源，请设置 UPDATE_ALLOW_PRIVATE_HOSTS=true）", host, ip)
+					return nil, fmt.Errorf("%w：%s 解析到非公网地址 %s（如需使用内网更新源，请设置 UPDATE_ALLOW_PRIVATE_HOSTS=true）", errUpdateBlockedHost, host, ip)
 				}
 			}
 			return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, addr)
@@ -221,7 +230,7 @@ func (c *httpClient) applySSRFGuard(client *http.Client) {
 		host := req.URL.Hostname()
 		if ip := net.ParseIP(host); ip != nil {
 			if !isPublicIP(ip) {
-				return fmt.Errorf("重定向目标 %s 不是公网地址，已拒绝", host)
+				return fmt.Errorf("%w：重定向目标 %s 不是公网地址", errUpdateBlockedHost, host)
 			}
 			return nil
 		}
@@ -232,9 +241,9 @@ func (c *httpClient) applySSRFGuard(client *http.Client) {
 		for _, ip := range ips {
 			if !isPublicIP(ip) {
 				if isFakeIPRange(ip) {
-					return fmt.Errorf("重定向目标 %s 解析到 %s（代理 fake-ip 虚拟地址），已拒绝；请为其配置直连规则", host, ip)
+					return fmt.Errorf("%w：重定向目标 %s 解析到 %s（代理 fake-ip 虚拟地址）；请为其配置直连规则", errUpdateBlockedHost, host, ip)
 				}
-				return fmt.Errorf("重定向目标 %s 解析到非公网地址 %s，已拒绝", host, ip)
+				return fmt.Errorf("%w：重定向目标 %s 解析到非公网地址 %s", errUpdateBlockedHost, host, ip)
 			}
 		}
 		return nil
@@ -282,12 +291,15 @@ type downloadResult struct {
 // 为什么必须重试：镜像包 265 MB 级别，国内网络下「下到一半被掐断」是常态
 // 而不是异常。改前失败即整体报错并删掉半截文件，等于每次都要从 0 开始，
 // 实测 58.5 MB 就 context deadline exceeded，反复重来永远到不了终点。
-const downloadResumeMaxAttempts = 6
+//
+// 声明为变量而非常量，是为了让测试能把它调小——否则一条「截断响应应报错」
+// 的用例要真的等满 2+4+8+16+30=60 秒退避。
+var downloadResumeMaxAttempts = 6
 
 // downloadRetryBaseDelay 是首次重试前的等待，之后按 2 的幂退避并封顶 30s。
 // 断流往往是瞬时的，稍等一下成功率明显更高；但也不能等太久，否则
 // 用户看到进度条长时间不动会以为卡死。
-const downloadRetryBaseDelay = 2 * time.Second
+var downloadRetryBaseDelay = 2 * time.Second
 
 // download 流式下载到 destPath，边下边算 SHA-256，并在写完后校验 Content-Length。
 //
@@ -418,6 +430,11 @@ func (c *httpClient) downloadOnce(ctx context.Context, rawURL, destPath string, 
 
 	resp, err := c.downloader.Do(req)
 	if err != nil {
+		// SSRF 拦截（含重定向校验）返回的错误每次都一样，重试 6 次只会
+		// 白等一分钟——与 4xx/5xx 同属确定性失败，直接上抛换地址。
+		if isSSRFGuardError(err) {
+			return downloadResult{Source: rawURL}, &noRetryError{err: err}
+		}
 		return downloadResult{Source: rawURL}, err
 	}
 	defer resp.Body.Close()
@@ -531,14 +548,26 @@ func (c *httpClient) downloadOnce(ctx context.Context, rawURL, destPath string, 
 			break
 		}
 		if readErr != nil {
-			// 断流：把已收内容落盘，下一轮从 written 处续
+			// 断流：把已收内容落盘，下一轮从 written 处续。
+			//
+			// 注意「服务器短发」（Content-Length 撒谎）在传输层与断流**无法
+			// 区分**——两者都是承诺 N 字节却只发 M 字节后关闭连接，客户端
+			// 一律看到 io.ErrUnexpectedEOF。而断流是 265 MB 大包下载的常态，
+			// 必须续传，所以这里不能按异常类型判死，只能统一走重试。
+			// 若服务器确实每次都短发，重试会耗尽次数后报错（见下载测试里
+			// 把退避参数调小的做法）。
 			_ = out.Sync()
 			return downloadResult{Source: rawURL}, readErr
 		}
 	}
 	if total > 0 && written != total {
 		_ = out.Sync()
-		return downloadResult{Source: rawURL}, fmt.Errorf("下载不完整：期望 %d 字节，实际 %d 字节", total, written)
+		// 正常 EOF 但字节数不足 = 服务器主动短发（Content-Length 撒谎）。
+		// 这与断流不同：重试同一地址会得到一模一样的截断响应，
+		// 原地退避 6 次只是白等一分钟，标记为不可重试让外层换地址。
+		return downloadResult{Source: rawURL}, &noRetryError{
+			err: fmt.Errorf("下载不完整：期望 %d 字节，实际 %d 字节", total, written),
+		}
 	}
 	if err := out.Sync(); err != nil {
 		return downloadResult{Source: rawURL}, err

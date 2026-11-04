@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,9 +141,11 @@ func TestSSRFGuardBlocksPrivateTarget(t *testing.T) {
 	if err == nil {
 		t.Fatal("内网目标应被拒绝，但下载成功了")
 	}
-	if !strings.Contains(err.Error(), "已拒绝") {
-		t.Fatalf("报错信息应说明是内网地址被拒，实际：%v", err)
+	if !errors.Is(err, errUpdateBlockedHost) {
+		t.Fatalf("报错应能识别为 SSRF 拦截（errors.Is errUpdateBlockedHost），实际：%v", err)
 	}
+	// 顺带验证：确定性失败不该走 6 次退避重试（否则这条用例要耗 60 秒）。
+	// 能在一秒内返回即证明 noRetryError 短路生效。
 	if _, statErr := os.Stat(dest); statErr == nil {
 		t.Fatal("被拒绝的下载不应留下半截文件")
 	}

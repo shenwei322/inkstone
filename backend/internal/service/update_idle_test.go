@@ -35,15 +35,18 @@ func TestSlowButSteadyDownloadNotAborted(t *testing.T) {
 	// 每个 chunk 之间的间隔明显小于空闲阈值，但整体耗时远超它。
 	// 用真实的 downloadIdleTimeout 会跑很久，这里单独造一个短阈值来验证
 	// 逻辑本身（阈值大小不影响语义）。
-	const chunkInterval = 60 * time.Millisecond
+	//
+	// 分 40 次发送、每次间隔 40ms：总计约 1.6 秒，仍比下面 400ms 的空闲
+	// 阈值大 4 倍，足以证明「按总时长算」的实现会误杀。
+	const chunkInterval = 40 * time.Millisecond
+	const chunks = 40
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
 		w.Header().Set("ETag", `"slow"`)
 		w.WriteHeader(http.StatusOK)
 		flusher, _ := w.(http.Flusher)
-		// 分 60 次发送，每次间隔 60ms —— 总计约 3.6 秒
-		step := len(payload) / 60
+		step := len(payload) / chunks
 		if step < 1 {
 			step = 1
 		}
@@ -63,12 +66,12 @@ func TestSlowButSteadyDownloadNotAborted(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// 空闲阈值 500ms：单次间隔 60ms 远小于它，但总耗时 3.6s 远大于它。
+	// 空闲阈值 400ms：单次间隔 40ms 远小于它，但总耗时约 1.6s 远大于它。
 	// 若实现用的是「总时长」，这个下载必然失败；用「空闲超时」就会成功。
 	client := newHTTPClientWithGuard(5*time.Second, "", true)
 	client.downloader = newDownloadClient()
 	client.applySSRFGuard(client.downloader)
-	applyIdleTimeout(client.downloader, 500*time.Millisecond)
+	applyIdleTimeout(client.downloader, 400*time.Millisecond)
 
 	dest := filepath.Join(t.TempDir(), "slow.tar")
 	res, err := client.download(context.Background(), srv.URL+"/slow", dest, nil)
@@ -97,12 +100,15 @@ func TestStalledDownloadAbortedByIdleTimeout(t *testing.T) {
 		w.Header().Set("ETag", `"stall"`)
 		w.WriteHeader(http.StatusOK)
 		flusher, _ := w.(http.Flusher)
-		// 发一点，然后彻底不动
+		// 发一点，然后彻底不动。
+		// 用 r.Context().Done() 而非 time.Sleep：客户端在空闲超时后断开，
+		// 请求上下文随即取消，handler 立刻返回，srv.Close() 不必再等
+		// 固定的 10 秒——否则这条用例白等 10 秒（原实现就是这么慢的）。
 		_, _ = w.Write([]byte("start"))
 		if flusher != nil {
 			flusher.Flush()
 		}
-		time.Sleep(10 * time.Second) // 远超空闲阈值
+		<-r.Context().Done()
 	}))
 	defer srv.Close()
 

@@ -844,6 +844,12 @@ func TestHTTPDownloadFailureCleansUp(t *testing.T) {
 }
 
 func TestHTTPDownloadDetectsTruncatedBody(t *testing.T) {
+	// 这条用例的目标是「发现截断」，不是「验证退避策略」。服务器每次都发
+	// 同样截断的响应，真实退避要白等 2+4+8+16+30=60 秒，因此把重试参数
+	// 调小到毫秒级——断言语义不变，耗时降到毫秒。
+	restore := fastDownloadRetry(t, 3, time.Millisecond)
+	defer restore()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 声明 100 字节却只发 10 字节
 		w.Header().Set("Content-Length", "100")
@@ -855,6 +861,23 @@ func TestHTTPDownloadDetectsTruncatedBody(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "pkg.tar.gz")
 	if _, err := client.download(context.Background(), server.URL, dest, nil); err == nil {
 		t.Error("响应体被截断时应报错")
+	}
+}
+
+// fastDownloadRetry 临时缩短下载重试次数与退避基数，返回恢复函数。
+//
+// 只用于「失败路径」用例：它们关心的是最终是否报错/是否续传成功，
+// 而不是退避时长。产物路径（断点续传）仍保留原有次数，确保多次中断后
+// 仍能下完。
+//
+// 测试之间没有 t.Parallel()，所以改包级变量是安全的；恢复用 defer 保证
+// 即使 t.Fatal 也不污染后续用例。
+func fastDownloadRetry(t *testing.T, attempts int, delay time.Duration) func() {
+	t.Helper()
+	oldAttempts, oldDelay := downloadResumeMaxAttempts, downloadRetryBaseDelay
+	downloadResumeMaxAttempts, downloadRetryBaseDelay = attempts, delay
+	return func() {
+		downloadResumeMaxAttempts, downloadRetryBaseDelay = oldAttempts, oldDelay
 	}
 }
 

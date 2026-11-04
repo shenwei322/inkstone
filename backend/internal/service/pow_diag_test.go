@@ -10,6 +10,8 @@ import (
 // 用来区分两种可能：(a) 求解/概率模型本身有偏差；(b) 求解对了但被 Verify
 // 误判（那就是真 bug）。
 func TestPowDiagBudgetHitRate(t *testing.T) {
+	requirePowBench(t)
+
 	pow, _ := powTestEnv(t, map[string]string{SettingPowDifficulty: "3"})
 	const expected = 4096
 	for _, budget := range []int{4096, 12288} {

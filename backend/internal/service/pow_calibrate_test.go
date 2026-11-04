@@ -69,6 +69,8 @@ var powSink string
 // TestPowCalibrateComponents 分别量出「建表」「单次摘要」两个分量。
 // 单位是每次调用的耗时，可用来推算任意 (memoryMB, rounds, difficulty) 组合。
 func TestPowCalibrateComponents(t *testing.T) {
+	requirePowBench(t)
+
 	const challenge = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 	fmt.Println()
@@ -206,6 +208,8 @@ func TestPowTablePool(t *testing.T) {
 // TestPowRecommendedConfig 在候选默认值上做一次真实端到端计时（中位数），
 // 验证「按分量推算」的结论在实际调用路径上也成立。
 func TestPowRecommendedConfig(t *testing.T) {
+	requirePowBench(t)
+
 	type cfg struct {
 		mb, rounds int
 		label      string

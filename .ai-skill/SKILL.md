@@ -174,9 +174,25 @@ cd backend && gofmt -w . && go vet ./... && go build -tags timetzdata -o server.
 # timetzdata 不是可选项：Windows 上不带它，time.LoadLocation("Asia/Shanghai")
 # 报 "unknown time zone Asia/Shanghai"，后端连库 DSN 解析直接失败起不来
 
+# 后端测试（约 30 秒）
+cd backend && go test ./... -count=1
+
 # 前端
 cd frontend && npm run build && npx eslint app components lib --ext .ts,.tsx
 ```
+
+**POW 标定/测量用例默认跳过**：`TestPowRecommendedConfig`、`TestPowCalibrateComponents`、
+`TestPowDiagBudgetHitRate`、`TestPowCostAndThroughput`、`TestPowVerifyCostDominatedByTableRebuild`
+是「打印成本表格 + 统计命中率」的测量工具，不是回归断言，合计约 100 秒。
+需要调 PoW 参数时显式开启：
+
+```bash
+cd backend && INKSTONE_POW_BENCH=1 go test ./internal/service -run TestPow -v
+```
+
+真正的 PoW 回归断言（拦截矩阵、挑战池、难度钳制、场景绑定、存储语义）默认照常执行。
+同理，`TestPowInterceptionVsComputeBudget`（约 13 秒的统计抽样）保留默认执行，
+它验证的是「难度-预算模型」本身，删掉就没人盯着算法是否被改坏。
 
 4. **文档同步**：按「开发铁律 §7」更新 SKILL.md（含仓库 `.ai-skill/` 副本）与 `references/frontend.md` 等组件说明。
 
@@ -313,3 +329,5 @@ cd frontend && npm run build && npx eslint app components lib --ext .ts,.tsx
 | `peer-checked:` 选不中子元素 | 表单里「原生控件降级 + 自绘视觉」的勾选框（`app/login/page.tsx` 的「记住我」）：`peer-checked:bg-accent` 作用在 input 的**兄弟** span 上没问题，但里面的对勾 `<svg>` 是 span 的子元素、**不是 input 的兄弟**，`peer-checked:scale-100` 写在 svg 上永远不会命中（症状：选中时方框变色但勾不出现）。对勾显隐要用受控 state 的条件类名，或 `peer-checked:[&>svg]:scale-100` 这类任意变体。`peer-focus-visible:ring-*` 写在兄弟 span 上是可靠的，键盘可达性靠它 |
 | `next build` 会覆盖 dev 的 `.next` | dev 服务与 `next build` 共用 `frontend/.next`，跑完 `npm run build` 后正在运行的 dev 进程会取不到 chunk（症状：页面 200 但 headless `--dump-dom` 抓出来全空、页面白屏）。验证顺序要么先停 dev、要么 build 完**重启 dev**；也可以给 dev 配独立 `distDir` |
 | headless 截图/抓 DOM 的四个坑 | ①`--screenshot` / `--dump-dom` **无法注入 JS**（没有 `--evaluate` 类参数），别指望用脚本解除入场动画；②GSAP 入场动画在 headless 下 rAF 被节流，页面停在**透明初始态**（截出半透明「白雾」卡片），加 `--force-prefers-reduced-motion` 让 `prefersReducedMotion()` 分支生效即可拿到最终态；③`msedge` 不在 PATH，用绝对路径 `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`；④`file://` 预览页跨源 `<link href="http://127.0.0.1:...">` 引 dev 的 CSS 会被浏览器拦，`var(--accent)` 等变量全部落空、布局错乱（表现为文字变黑块）——验样式就直接截**真实路由**，别搭离线预览页 |
+| SSRF 拒绝与截断响应也要走 `noRetryError` | 更新下载的 SSRF 拦截（`DialContext` / 重定向逐跳校验）和「服务器短发」都是**确定性失败**：同一地址重试结果一模一样，原地退避 6 次只会白等 60 秒。SSRF 已用哨兵 `errUpdateBlockedHost` 包裹并由 `isSSRFGuardError` 识别，`downloadOnce` 里直接转成 `noRetryError`。**截断不能这么判**——`Content-Length` 撒谎与网络断流在传输层都是 `io.ErrUnexpectedEOF`，而断流必须续传，只能靠「重试次数耗尽」兜底 |
+| 单元测试别为退避策略陪跑 | `downloadResumeMaxAttempts` / `downloadRetryBaseDelay` 是**变量**不是常量，就是为了让失败路径用例用 `fastDownloadRetry(t, 3, time.Millisecond)` 把等待降到毫秒。改回常量会让 `TestHTTPDownloadDetectsTruncatedBody`、`TestSSRFGuardBlocksPrivateTarget` 各白等 60 秒（实测从 262s 降到 28s 的主要来源）。同理，httptest handler 里模拟「卡死」要用 `<-r.Context().Done()` 而不是 `time.Sleep(10s)`——后者会让 `srv.Close()` 陪着等满 10 秒 |

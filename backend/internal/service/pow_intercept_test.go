@@ -584,6 +584,8 @@ func TestPowChallengePoolLimit(t *testing.T) {
 //  2. 服务端校验耗时（服务器成本，必须接近零）
 //  3. 攻防成本比：攻击者每秒能打掉的请求数 vs 正常人被拖慢多少
 func TestPowCostAndThroughput(t *testing.T) {
+	requirePowBench(t)
+
 	// 用全默认配置（difficulty=4 / 1MB / 12 轮 / min_events=3）。
 	// 这里刻意不写死数值：默认值就是线上跑的配置，钉住它才能反映真实成本。
 	pow, captcha := powTestEnv(t, nil)
@@ -638,6 +640,8 @@ func TestPowCostAndThroughput(t *testing.T) {
 // 说明校验开销几乎全花在重建内存表上，而非安全相关的哈希计算。
 // 预期：1MB 与 32MB 的差距远大于 5 次 SHA-256 的量级。
 func TestPowVerifyCostDominatedByTableRebuild(t *testing.T) {
+	requirePowBench(t)
+
 	const n = 20
 	measure := func(mb int) time.Duration {
 		p, c := powTestEnv(t, map[string]string{

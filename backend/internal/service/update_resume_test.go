@@ -132,6 +132,10 @@ func (f *flakyServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //
 // 这是本次修复的核心：不能让 265 MB 的包每断一次就从 0 重来。
 func TestDownloadResumesAfterInterruption(t *testing.T) {
+	// 本用例验证「断流后从断点继续」的语义，与退避时长无关，
+	// 把等待降到毫秒级以免每条用例白等 2 秒。
+	defer fastDownloadRetry(t, 6, time.Millisecond)()
+
 	content := []byte(strings.Repeat("INKSTONE-RESUME-TEST-", 20000)) // ~400 KB
 	wantSum := sha256.Sum256(content)
 
@@ -177,6 +181,8 @@ func TestDownloadResumesAfterInterruption(t *testing.T) {
 //
 // 只断言「最终成功」是不够的：把重试写成从头开始也能过。
 func TestDownloadActuallyUsesRange(t *testing.T) {
+	defer fastDownloadRetry(t, 6, time.Millisecond)()
+
 	content := []byte(strings.Repeat("ABCDEFGH", 40000)) // 320 KB
 	srv := httptest.NewServer(&flakyServer{
 		content:     content,
@@ -210,6 +216,8 @@ func TestDownloadActuallyUsesRange(t *testing.T) {
 // 资产被换成另一个版本，就会拼出「前半段旧 + 后半段新」的包——长度正确、
 // 能过大小的检查，直到 docker load 才炸，甚至悄悄装上错镜像。
 func TestDownloadDiscardsPartWhenNoValidator(t *testing.T) {
+	defer fastDownloadRetry(t, 6, time.Millisecond)()
+
 	content := []byte(strings.Repeat("NOETAG", 30000))
 	srv := httptest.NewServer(&flakyServer{
 		content:     content,
