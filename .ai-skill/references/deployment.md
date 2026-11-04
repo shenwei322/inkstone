@@ -4,11 +4,33 @@
 
 | 方式 | 适用 | 命令 |
 |---|---|---|
+| **一键安装脚本** | 全新 Linux 服务器（只需 git + Docker） | `curl -fsSL …/install.sh \| bash -s -- --domain <域名>`，见仓库根 `install.sh` |
 | **离线镜像**（推荐小内存 VPS） | 服务器只 `docker load`，不编译 | 见下方 |
 | 源码构建 | 内存 ≥ 4G 的服务器 | `docker compose up -d --build` |
 | 本地开发 | 开发者本机 | `docker compose -f docker-compose.dev.yml up -d` |
 
 **为什么推荐离线镜像**：服务器编译 Go + npm 需要 2-4GB 内存，小 VPS 容易 OOM 导致 SSH 断连。离线方式只需 `docker load`（几百 MB、约 30 秒）。
+
+---
+
+## 一键安装脚本（仓库根 `install.sh`）
+
+面向全新 Linux 服务器（root 或可 sudo 的用户，装有 git 与 Docker），一条命令完成克隆 → 生成密钥 → 写 `.env` → `docker compose up -d --build --wait` → 健康检查：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shenwei322/inkstone/main/install.sh \
+  | bash -s -- --domain blog.example.com     # 或 --no-domain 试用
+```
+
+关键行为（改脚本时保持不变）：
+
+- **`.env` 自动生成**：随机 `DB_PASSWORD`（24 位字母数字，避免破坏 DSN）与 `JWT_SECRET`（64 位 hex），权限 600；四个对外地址（`FRONTEND_URL` / `ADMIN_URL` / `PUBLIC_API_URL` / `NEXT_PUBLIC_*`）必须写入——compose 内置默认值是作者自己的域名
+- **域名模式**：四地址 = `https://<域名>`，前后端绑定 `127.0.0.1`，收尾提示配 Nginx + certbot（`deploy/nginx/inkstone.conf`，注意三个 SEO 精确匹配 location）
+- **无域名试用模式**（`--no-domain`）：自动探测公网 IP，前端绑 `0.0.0.0:3000`、后端 `0.0.0.0:8080`（浏览器直连 `:8080/api/v1`，CORS 白名单来自 `FRONTEND_URL`/`ADMIN_URL` 所以能通）。同时生成 **`compose.trial.yml`** 把 `APP_ENV` 覆盖为 `development`——生产环境的会话 Cookie 带 `__Host-` 前缀，http 下浏览器会静默丢弃（登录后一刷新就掉线），降级后才能正常登录；`IsProduction()` 只额外控制 gin 发布模式，降级安全。挂上域名后删掉该文件重跑即可
+- **`--images-tar`**：`docker load` + `docker-compose.offline.yml` 免构建；注意 `NEXT_PUBLIC_API_URL` 是构建期烘焙进前端镜像的，tar 与 `.env` 域名不一致时前端连不上后端
+- **幂等**：已有 `.env` 时默认询问沿用（`--keep-env` 跳过询问，重新生成会备份 `.env.bak.<时间戳>`）；重复执行 = 重新部署/升级
+- **克隆加速**：直连 GitHub 失败自动改走 `https://gh-proxy.com/` 前缀（`--mirror` 覆盖）
+- **`--dry-run`**：只打印步骤与将写入的 `.env`，不落盘不执行，用于预览与测试
 
 ---
 

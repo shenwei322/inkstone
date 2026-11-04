@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import gsap from 'gsap'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Fingerprint, Gauge, Globe2, KeyRound, Mail, ShieldCheck } from 'lucide-react'
 import { fetchAdminSettings, updateAdminSettings, ApiError } from '@/lib/api'
 import { useNotify } from '@/components/toast'
 import { SecretInput } from '@/components/secret-input'
-import { hoverTapScale, prefersReducedMotion, useReveal } from '@/components/motion'
+import { Switch } from '@/components/form-controls'
+import { hoverTapScale, useReveal } from '@/components/motion'
 import { PageLoading } from '@/components/page-loader'
 import { AdminPageHeader } from '@/components/admin-page'
 
@@ -65,34 +65,15 @@ function Toggle({
   label: string
   desc?: string
 }) {
-  // 开关滑块：checked 变化时用 GSAP 位移（替代原 framer spring）
-  const knobRef = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    if (knobRef.current && !prefersReducedMotion()) {
-      gsap.to(knobRef.current, { x: checked ? 20 : 0, duration: 0.25, ease: 'power2.out' })
-    }
-  }, [checked])
-
+  // 开关本体走统一的 Switch 组件（CSS 过渡）。此前这里是各页复制一份
+  // GSAP 位移实现，一屏多个开关就要建同样多的 tween。
   return (
     <div className="flex items-center justify-between gap-4 py-3">
       <div className="min-w-0">
         <p className="text-sm font-medium">{label}</p>
         {desc && <p className="mt-0.5 text-xs text-muted-foreground">{desc}</p>}
       </div>
-      <button
-        type="button"
-        onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-emerald-500' : 'bg-border'
-        }`}
-        role="switch"
-        aria-checked={checked}
-      >
-        <span
-          ref={knobRef}
-          className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm"
-        />
-      </button>
+      <Switch checked={checked} onChange={onChange} label={label} />
     </div>
   )
 }

@@ -69,6 +69,7 @@ function LinkDialog({
     check_url: editing?.check_url ?? '',
     icon_url: editing?.icon_url ?? '',
     description: editing?.description ?? '',
+    group_name: editing?.group_name ?? '',
     sort_order: editing?.sort_order ?? 0,
   })
   const [validation, setValidation] = useState<LinkValidation | null>(null)
@@ -179,6 +180,18 @@ function LinkDialog({
               placeholder="如：某某的博客"
               className={inputClass}
             />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">分组（可选）</label>
+            <input
+              value={form.group_name ?? ''}
+              onChange={(e) => set('group_name', e.target.value)}
+              placeholder="如：技术博客 / 生活随笔"
+              className={inputClass}
+            />
+            <p className="text-xs text-muted-foreground">
+              前台会把同名分组的友链排在一起并显示分组标题；留空则归入默认分组。
+            </p>
           </div>
           <div className="space-y-1.5">
             <label className="text-sm font-medium">排序（越小越靠前）</label>
@@ -547,7 +560,8 @@ export default function AdminLinksPage() {
     onSettled: () => setCheckingId(null),
     onSuccess: (res) => {
       invalidate()
-      notify.success(res.available ? '站点正常' : '站点无法访问，已标记失效')
+      if (res.available) notify.success('站点正常')
+      else notify.error(`站点无法访问${res.last_error ? `：${res.last_error}` : ''}，已标记失效`)
     },
     onError: (e) => notify.error(e instanceof ApiError ? e.message : '检测失败'),
   })
@@ -676,7 +690,9 @@ export default function AdminLinksPage() {
                       失效
                     </span>
                   )}
-                  <span className="text-xs text-muted-foreground">排序 {link.sort_order}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {link.group_name && `分组 ${link.group_name} · `}排序 {link.sort_order}
+                  </span>
                 </div>
                 <p className="mt-1 truncate text-xs text-muted-foreground">
                   {link.url}
@@ -686,6 +702,11 @@ export default function AdminLinksPage() {
                   {link.last_checked_at
                     ? `最后检测：${new Date(link.last_checked_at).toLocaleString('zh-CN')}`
                     : '尚未检测'}
+                  {!link.available && link.last_error && (
+                    <span className="ml-2 text-amber-600 dark:text-amber-400">
+                      失败原因：{link.last_error}
+                    </span>
+                  )}
                 </p>
               </div>
 

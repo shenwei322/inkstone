@@ -30,6 +30,10 @@ frontend/CLAUDE.md
 .env.*.local
 *.env
 
+# ===== 一键安装脚本产物（install.sh 生成，禁止提交）=====
+/.env.bak*
+/compose.trial.yml
+
 # ===== 编辑器 / 系统 =====
 .vscode/
 .idea/

@@ -191,8 +191,10 @@
 | Key | 默认值 | 说明 |
 |---|---|---|
 | `friend_apply_enabled` | `true` | 前台「友情链接」页开放自助申请表单（关闭后仅后台手动添加） |
-| `friend_links_title` | `友情链接` | 前台「友情链接」页标题（**后台友链管理页顶部的「页面显示内容」编辑**，/site-config 下发） |
-| `friend_links_intro` | `""` | 前台「友情链接」页介绍文案（空 = 不显示介绍段，上限 200 字） |
+| `friend_links_title` | `友情链接` | 页面标题，由 `/site-config` 下发。页头渐变卡片移除后，只用于 `<h1 className="sr-only">`（无视觉呈现） |
+| `friend_links_intro` | `""` | **当前没有展示位置**：原先渲染在页头卡片内，该卡片已移除。设置仍可读写，只有把页头加回来才会重新生效 |
+
+> `friend_links_title` / `friend_links_intro` 目前在**后台没有编辑入口**——前端只在 `site-config-context.tsx` 里消费，`app/admin/**` 中没有任何表单项。要改只能走设置接口。新增可视化编辑入口时记得同步本节。
 
 ### 人机验证默认开启说明
 `lap_enabled` 与 `lap_on_login` 默认值均为 `true`：新部署零配置开箱即用（内置默认 Lap 实例），**管理员登录后台即带人机验证**。想关闭：后台「安全防护」页取消勾选，不要改代码默认值。

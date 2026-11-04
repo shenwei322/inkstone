@@ -1,0 +1,4 @@
+# Shell 脚本必须保持 LF：CRLF 会破坏 shebang 与语法（Git Bash / Linux 直接报错）。
+# core.autocrlf=true 的 Windows 工作区检出时也不转换。
+*.sh text eol=lf
+install.sh text eol=lf

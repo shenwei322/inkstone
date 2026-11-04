@@ -25,11 +25,15 @@ func publicLinkResponse(link *model.FriendLink) gin.H {
 		"name":        link.Name,
 		"icon_url":    link.IconURL,
 		"description": link.Description,
+		"group_name":  link.GroupName,
 		"available":   link.Available,
 		"masked_url":  service.MaskURL(link.URL),
 	}
 	if link.Available {
 		resp["url"] = link.URL
+	} else if link.LastError != "" {
+		// 只告诉访客「为什么不可用」，不暴露对方的真实地址
+		resp["last_error"] = link.LastError
 	}
 	return resp
 }
@@ -42,8 +46,10 @@ func adminLinkResponse(link *model.FriendLink) gin.H {
 		"check_url":       link.CheckURL,
 		"icon_url":        link.IconURL,
 		"description":     link.Description,
+		"group_name":      link.GroupName,
 		"sort_order":      link.SortOrder,
 		"available":       link.Available,
+		"last_error":      link.LastError,
 		"last_checked_at": link.LastCheckedAt,
 		"created_at":      link.CreatedAt,
 	}
@@ -85,6 +91,7 @@ type linkRequest struct {
 	CheckURL    string `json:"check_url"`
 	IconURL     string `json:"icon_url"`
 	Description string `json:"description"`
+	GroupName   string `json:"group_name"`
 	SortOrder   int    `json:"sort_order"`
 }
 
@@ -96,6 +103,7 @@ type linkUpdateRequest struct {
 	CheckURL    *string `json:"check_url"`
 	IconURL     *string `json:"icon_url"`
 	Description *string `json:"description"`
+	GroupName   *string `json:"group_name"`
 	SortOrder   *int    `json:"sort_order"`
 }
 
@@ -126,6 +134,7 @@ func (h *LinkHandler) Create(c *gin.Context) {
 		CheckURL:    req.CheckURL,
 		IconURL:     req.IconURL,
 		Description: req.Description,
+		GroupName:   req.GroupName,
 		SortOrder:   req.SortOrder,
 	})
 	if err != nil {
@@ -155,6 +164,7 @@ func (h *LinkHandler) Update(c *gin.Context) {
 		CheckURL:    req.CheckURL,
 		IconURL:     req.IconURL,
 		Description: req.Description,
+		GroupName:   req.GroupName,
 		SortOrder:   req.SortOrder,
 	})
 	if err != nil {
@@ -213,10 +223,14 @@ func (h *LinkHandler) CheckOne(c *gin.Context) {
 	if !ok {
 		return
 	}
-	available, err := h.links.CheckOne(uint(id))
+	available, reason, err := h.links.CheckOne(uint(id))
 	if err != nil {
 		errorResponse(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"available": available})
+	resp := gin.H{"available": available}
+	if reason != "" {
+		resp["last_error"] = reason
+	}
+	c.JSON(http.StatusOK, resp)
 }

@@ -216,7 +216,10 @@ cd frontend && npm run build && npx eslint app components lib --ext .ts,.tsx
 | JWT 签发参数变了 | `GeneratePair(userID, username, role, tokenVersion)`：Claims 有 `uname` 与 `ver` 声明；改 `Auth` 中间件或签发逻辑时，`Register`/`Login`/`Refresh` 三处调用要同步 |
 | 误以为角色来自令牌 | **角色以数据库为准**：`UserChecker` 返回 `middleware.UserStatus{Username, Role}`，`Auth`/`OptionalAuth` 都用它覆盖 claims。`RequireRole` 比对的是覆盖后的值——降级/提升立即生效。不要改回「只回用户名」的旧签名 |
 | 令牌撤销 | `model.User.TokenVersion` 是计数器：改密码（`UpdatePasswordHashAndRevoke`）、管理员重置密码、封禁、改角色都会 `+1`；`Refresh` 比对 `claims.TokenVersionOf() != user.TokenVersion` 即拒绝。旧令牌无 `ver` 字段视为 0，与初始值一致，升级不会误伤 |
-| 友链检测 SSRF | 探测客户端 `probeClient` 的 `DialContext` 会拒绝回环/私网/链路本地/CGNAT/保留地址（含 `169.254.169.254`），且 `Proxy: nil`。改 `link_service.go` 的传输层时不要绕过；`RejectPrivateHost` 是第一道提示性拦截，**不替代** DialContext（防 DNS rebinding） |
+| 友链检测 SSRF | 探测客户端 `probeClient` 的 `DialContext` 会拒绝回环/私网/链路本地/CGNAT/保留地址（含 `169.254.169.254`），且 `Proxy: nil`。改 `link_service.go` 的传输层时不要绕过；`RejectPrivateHost` 是第一道提示性拦截，**不替代** DialContext（防 DNS rebinding）。拒绝时返回哨兵错误 `errBlockedHost`，由 `classifyProbeError` 归类成短原因——不要把 `%w` 改回 `%v`，否则 `errors.Is` 失效、界面会显示整条拨号错误 |
+| 友链检测必须并发 | 单次探测上限 15s，死链还要 HEAD+GET 各一次（≈30s）。`CheckAll`/`checkDueLinks` 走 `probeAndStore`（`checkConcurrency = 6`）并在一个事务里批量写回；改回串行会让「检测全部」在十几条失效友链时直接超时。本地开着 Clash 增强模式时，域名会解析到 `198.18.0.0/15`，探测全被拒是**预期行为**，不是 bug |
+| `group` 是 SQL 保留字 | 给 `FriendLink` 加分组字段时，字段名用 `GroupName` 且必须写 `gorm:"column:group_name"`。不写 `column:` 时 gorm 按字段名推出列名 `group`，AutoMigrate 生成非法 DDL 直接失败；handler/service 里 `fields` map 的键同样要用 `group_name`（那是列名，不是字段名） |
+| 友链页别做成后台 | `/links` 的结构照主流主题（Butterfly `flink`）：概览一行 + **按 `group_name` 分组** + 随机跳转 + 失效折叠 + 申请区（含可复制的 `<a>` 友链代码）。**不要**加搜索框、排序下拉、带边框的统计卡片——那会让页面像管理后台，也稀释了「朋友们」的氛围 |
 | 侧边栏自定义 HTML | `sidebar_widgets` 里 `type: "html"` 的 `content` 会 innerHTML 注入到每个访客页面，**写入时必须过 `SanitizeWidgetHTML`**（在 `SettingsService.Update` 内自动处理，测试见 `security_test.go`） |
 | 操作日志禁止记录值 | 设置更新等日志只记 key 名列表（`settingDetail`），**绝不能把 SMTP 密码/验证码密钥等 value 写进日志** |
 | CSV 导出必须 BOM | `c.Writer` 先写 `0xEF 0xBB 0xBF` 再写 csv，否则 Excel 打开中文乱码；`csv.Writer.UseCRLF=true` |

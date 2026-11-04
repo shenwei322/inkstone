@@ -103,7 +103,21 @@ cd frontend && npm run build && npx eslint app components lib --ext .ts,.tsx
 
 ## Deployment
 
-Copy `.env.example` to `.env` and fill in your domain, database password, and `JWT_SECRET`, then pick one of the following:
+**Option 0: One-click install script (fastest on a fresh server)**
+
+On a Linux server with Docker installed, a single command clones the repo, generates a random `DB_PASSWORD` / `JWT_SECRET`, writes `.env`, builds, and starts everything:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shenwei322/inkstone/main/install.sh \
+  | bash -s -- --domain blog.example.com
+```
+
+- No domain yet? Use `--no-domain` for a trial at `http://<server-ip>:3000`
+- Inside an existing clone, just run `./install.sh`; re-running redeploys/upgrades (`git pull && ./install.sh --keep-env`)
+- Offline image packages are supported too (`--images-tar dist/inkstone-images-<version>.tar`, no build)
+- See `./install.sh --help` for all flags (including `--dry-run`)
+
+Manual deployment: copy `.env.example` to `.env` and fill in your domain, database password, and `JWT_SECRET`, then pick one of the following:
 
 **Option 1: Build from source (server with the source tree)**
 
@@ -156,6 +170,7 @@ deploy/                  Deployment assets
   scripts/rebuild.sh/.ps1 Rebuild script for native deployments
 docs/                    PoW captcha interception and optimization reports
 scripts/dev-start.ps1    One-command local startup
+install.sh               One-click install for fresh Linux servers
 .ai-skill/               Project knowledge base (developer docs for AI assistants, in Chinese)
 ```
 

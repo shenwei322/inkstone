@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -10,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/shenwei/inkstone/backend/internal/model"
@@ -22,6 +25,13 @@ const (
 	checkInterval  = 6 * time.Hour
 	checkThreshold = 24 * time.Hour
 	checkTimeout   = 15 * time.Second
+	// checkConcurrency 是同一轮检测里同时在飞的探测数。
+	//
+	// 为什么必须并发：单次探测最长 15s，而 probeURL 在 HEAD 失败后还会用 GET
+	// 再试一次，一个彻底失联的站点就是 30s。串行跑的话 10 个失效友链要 5 分钟，
+	// 管理端「检测全部」的 HTTP 请求早就被 nginx/浏览器掐断了，且这段时间里
+	// 后台整页处于 pending。取 6 是为了不让对端站点和本机连接数吃压。
+	checkConcurrency = 6
 )
 
 type LinkService struct {
@@ -58,6 +68,7 @@ type LinkInput struct {
 	CheckURL    string
 	IconURL     string
 	Description string
+	GroupName   string
 	SortOrder   int
 }
 
@@ -65,8 +76,12 @@ func normalizeLinkInput(input *LinkInput) error {
 	input.Name = strings.TrimSpace(input.Name)
 	input.URL = strings.TrimSpace(input.URL)
 	input.CheckURL = strings.TrimSpace(input.CheckURL)
+	input.GroupName = strings.TrimSpace(input.GroupName)
 	if input.Name == "" {
 		return NewValidationError("网站名称不能为空")
+	}
+	if l := len([]rune(input.GroupName)); l > 20 {
+		return NewValidationError("分组名不能超过 20 个字符")
 	}
 	if input.URL == "" {
 		return NewValidationError("网站链接不能为空")
@@ -101,6 +116,7 @@ func (s *LinkService) Create(input LinkInput) (*model.FriendLink, error) {
 		CheckURL:    input.CheckURL,
 		IconURL:     input.IconURL,
 		Description: input.Description,
+		GroupName:   input.GroupName,
 		SortOrder:   input.SortOrder,
 		Available:   true,
 	}
@@ -128,6 +144,7 @@ type LinkUpdateInput struct {
 	CheckURL    *string
 	IconURL     *string
 	Description *string
+	GroupName   *string
 	SortOrder   *int
 }
 
@@ -175,6 +192,14 @@ func (s *LinkService) Update(id uint, input LinkUpdateInput) (*model.FriendLink,
 		}
 		fields["check_url"] = raw
 		link.CheckURL = raw
+	}
+	if input.GroupName != nil {
+		group := strings.TrimSpace(*input.GroupName)
+		if l := len([]rune(group)); l > 20 {
+			return nil, NewValidationError("分组名不能超过 20 个字符")
+		}
+		fields["group_name"] = group
+		link.GroupName = group
 	}
 	if input.IconURL != nil {
 		fields["icon_url"] = strings.TrimSpace(*input.IconURL)
@@ -304,23 +329,21 @@ func (s *LinkService) List() ([]model.FriendLink, error) {
 }
 
 // CheckOne verifies a single link and persists the result.
-func (s *LinkService) CheckOne(id uint) (bool, error) {
+// 返回 (是否可达, 不可达原因, 错误)：原因只用于立刻回显，同一份已落库。
+func (s *LinkService) CheckOne(id uint) (bool, string, error) {
 	link, err := s.links.FindByID(id)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	target := link.CheckURL
-	if target == "" {
-		target = link.URL
-	}
-	available := probeURL(target)
+	res := probeURL(linkTarget(link))
 	now := time.Now()
-	link.Available = available
+	link.Available = res.Available
+	link.LastError = res.Reason
 	link.LastCheckedAt = &now
 	if err := s.links.Update(link); err != nil {
-		return available, err
+		return res.Available, res.Reason, err
 	}
-	return available, nil
+	return res.Available, res.Reason, nil
 }
 
 // CheckAll verifies every link (manual trigger from the admin console).
@@ -329,20 +352,54 @@ func (s *LinkService) CheckAll() ([]model.FriendLink, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i := range links {
-		target := links[i].CheckURL
-		if target == "" {
-			target = links[i].URL
-		}
-		available := probeURL(target)
-		now := time.Now()
-		links[i].Available = available
-		links[i].LastCheckedAt = &now
-		if err := s.links.Update(&links[i]); err != nil {
-			return nil, err
-		}
-	}
+	// 写库失败已在内部记日志：这里仍把检测结果返回给调用方，
+	// 让管理员看到每条链接的实际状态，而不是整页报错。
+	_ = s.probeAndStore(links)
 	return links, nil
+}
+
+// probeAndStore 并发探测 links 并原地写回结果，最后一次性落库。
+//
+// 只负责「探测 + 写回」，不做筛选：是否该检测由调用方决定（手动全量 /
+// 巡检只挑过期项）。
+func (s *LinkService) probeAndStore(links []model.FriendLink) error {
+	if len(links) == 0 {
+		return nil
+	}
+	sem := make(chan struct{}, checkConcurrency)
+	var wg sync.WaitGroup
+	checkedAt := time.Now()
+	for i := range links {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			// 每个探测都在自己的 goroutine 里，panic 不会被外层
+			// checkDueLinksSafely 的 recover 捕获——不兜住会直接带走整个进程。
+			// 恢复后仍写一条结果，避免这条链接永远停在旧状态。
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("[linkcheck] 探测 #%d panic: %v", links[idx].ID, r)
+					checked := checkedAt
+					links[idx].Available = false
+					links[idx].LastError = "检测过程异常，稍后自动重试"
+					links[idx].LastCheckedAt = &checked
+				}
+			}()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			res := probeURL(linkTarget(&links[idx]))
+			checked := checkedAt
+			links[idx].Available = res.Available
+			links[idx].LastError = res.Reason
+			links[idx].LastCheckedAt = &checked
+		}(i)
+	}
+	wg.Wait()
+	if err := s.links.UpdateChecks(links); err != nil {
+		log.Printf("[linkcheck] 批量写回失败（%d 条）: %v", len(links), err)
+		return err
+	}
+	return nil
 }
 
 // StartAutoCheck runs a lightweight worker: every checkInterval it verifies
@@ -379,23 +436,14 @@ func (s *LinkService) checkDueLinks() {
 		return
 	}
 	now := time.Now()
+	due := make([]model.FriendLink, 0, len(links))
 	for i := range links {
-		link := &links[i]
-		if link.LastCheckedAt != nil && now.Sub(*link.LastCheckedAt) < checkThreshold {
+		if links[i].LastCheckedAt != nil && now.Sub(*links[i].LastCheckedAt) < checkThreshold {
 			continue
 		}
-		target := link.CheckURL
-		if target == "" {
-			target = link.URL
-		}
-		available := probeURL(target)
-		checkedAt := time.Now()
-		link.Available = available
-		link.LastCheckedAt = &checkedAt
-		if err := s.links.Update(link); err != nil {
-			log.Printf("[linkcheck] update %d failed: %v", link.ID, err)
-		}
+		due = append(due, links[i])
 	}
+	_ = s.probeAndStore(due)
 }
 
 // RejectPrivateHost 校验 URL 的主机既不是字面量内网地址，也不是解析到内网
@@ -456,6 +504,10 @@ func newProbeTransport() *http.Transport {
 	}
 }
 
+// errBlockedHost 标记「目标解析到内网/保留地址」这一类拒绝。定义成哨兵错误
+// 是为了让 classifyProbeError 能给出简短原因，而不是把整条拨号错误塞进界面。
+var errBlockedHost = errors.New("目标地址属于内网或保留网段")
+
 // guardedDialContext 在建立连接前校验解析出的每个地址，命中内网/保留网段即拒绝。
 func guardedDialContext(dialer *net.Dialer) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -469,7 +521,7 @@ func guardedDialContext(dialer *net.Dialer) func(ctx context.Context, network, a
 		}
 		for _, ip := range ips {
 			if !isPublicIP(ip.IP) {
-				return nil, fmt.Errorf("拒绝访问内网或保留地址：%s", host)
+				return nil, fmt.Errorf("%w（%s）", errBlockedHost, host)
 			}
 		}
 		if len(ips) == 0 {
@@ -557,32 +609,85 @@ func isZeros(b []byte) bool {
 	return true
 }
 
-// probeURL returns whether the target responds. 2xx/3xx/4xx all count as
-// "site exists" (many sites reject bots with 403); 5xx, timeouts and network
-// errors are treated as unreachable.
-// probeURL returns whether the target responds. HEAD is tried first (fast,
-// low bandwidth); some servers reject HEAD, so it falls back to a ranged GET.
-// 2xx/3xx/4xx all count as "site exists" (many sites reject bots with 403);
-// 5xx, timeouts and network errors are treated as unreachable.
-func probeURL(target string) bool {
-	if target == "" {
-		return true
-	}
-
-	if ok, err := probeOnce(http.MethodHead, target); err == nil {
-		return ok
-	}
-	// HEAD 失败（部分服务器不支持）→ 用 GET 重试
-	if ok, err := probeOnce(http.MethodGet, target); err == nil {
-		return ok
-	}
-	return false
+// probeResult 是一次可达性探测的结果。
+type probeResult struct {
+	Available bool
+	Reason    string // 不可达原因（"连接超时" / "HTTP 502"…）；可达时为空
 }
 
-func probeOnce(method, target string) (bool, error) {
+// probeURL 探测目标站点是否还在。HEAD 优先（快、省流量），部分服务器拒绝
+// HEAD 时退回 GET。2xx/3xx/4xx 都算「站点存在」（不少站点对爬虫回 403），
+// 只有 5xx、超时与网络错误才算不可达。
+func probeURL(target string) probeResult {
+	if target == "" {
+		return probeResult{Available: true}
+	}
+
+	if res, err := probeOnce(http.MethodHead, target); err == nil {
+		return res
+	}
+	// HEAD 失败（部分服务器不支持）→ 用 GET 重试
+	res, err := probeOnce(http.MethodGet, target)
+	if err == nil {
+		return res
+	}
+	return probeResult{Available: false, Reason: classifyProbeError(err)}
+}
+
+// linkTarget 返回该友链实际要探测的地址：配了检测页就用检测页，否则用跳转地址。
+func linkTarget(link *model.FriendLink) string {
+	if link.CheckURL != "" {
+		return link.CheckURL
+	}
+	return link.URL
+}
+
+// classifyProbeError 把底层错误压成一句能放进界面的中文原因。
+// 原始错误串常带很长的 URL 与栈信息，直接入库会把 size:200 撑爆。
+func classifyProbeError(err error) string {
+	if err == nil {
+		return ""
+	}
+	// http.Client 的错误总被 *url.Error 包一层，而它的 Error() 会把完整 URL
+	// 重复一遍（Get "https://…": …）。取内层错误更接近根因，也更短。
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) && urlErr.Err != nil {
+		err = urlErr.Err
+	}
+	if errors.Is(err, errBlockedHost) {
+		return "站点解析到内网或保留地址，已阻止探测"
+	}
+	// DNSError 也实现了 Timeout()，必须排在通用超时判断**之前**，
+	// 否则解析超时会被归成「连接超时」，掩盖真正的原因。
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return "域名解析失败"
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "连接超时"
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return "连接超时"
+	}
+	var certErr *tls.CertificateVerificationError
+	if errors.As(err, &certErr) {
+		return "TLS 证书校验失败"
+	}
+	msg := strings.TrimSpace(err.Error())
+	if strings.Contains(strings.ToLower(msg), "connection refused") {
+		return "连接被拒绝"
+	}
+	if r := []rune(msg); len(r) > 80 {
+		msg = string(r[:80]) + "…"
+	}
+	return msg
+}
+
+func probeOnce(method, target string) (probeResult, error) {
 	req, err := http.NewRequest(method, target, nil)
 	if err != nil {
-		return false, err
+		return probeResult{}, err
 	}
 	req.Header.Set("User-Agent",
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
@@ -590,12 +695,15 @@ func probeOnce(method, target string) (bool, error) {
 
 	resp, err := probeClient.Do(req)
 	if err != nil {
-		return false, err
+		return probeResult{}, err
 	}
 	defer resp.Body.Close()
 	// 只读少量 body 即可判定，避免下载整页
 	_, _ = io.CopyN(io.Discard, resp.Body, 2048)
-	return resp.StatusCode < 500, nil
+	if resp.StatusCode >= 500 {
+		return probeResult{Available: false, Reason: "HTTP " + strconv.Itoa(resp.StatusCode)}, nil
+	}
+	return probeResult{Available: true}, nil
 }
 
 // MaskURL desensitizes a URL for display: the host's middle characters are

@@ -30,6 +30,7 @@ import { Reveal, hoverTapScale } from '@/components/motion'
 import { RowLoading } from '@/components/page-loader'
 import { AdminEmpty, AdminPageHeader } from '@/components/admin-page'
 import { AdminTabPanel, AdminTabs } from '@/components/admin-tabs'
+import { Select, type SelectOption } from '@/components/form-controls'
 import { inputClass } from '@/lib/ui'
 
 /**
@@ -145,6 +146,15 @@ function CategoryPanel({
     return out
   }, [categories])
 
+  // Select 组件的值是字符串，父级 id 在这里转成 string 再转回 number。
+  const parentOptions = useMemo<SelectOption<string>[]>(
+    () => [
+      { value: '0', label: '作为顶级分类' },
+      ...flatOptions.map((o) => ({ value: String(o.id), label: o.label })),
+    ],
+    [flatOptions],
+  )
+
   const create = useMutation({
     mutationFn: () => createCategory({ name: newName.trim(), parent_id: newParent }),
     onSuccess: (res) => {
@@ -199,19 +209,14 @@ function CategoryPanel({
           placeholder="输入新分类名称"
           className={`${inputClass} max-w-xs flex-1`}
         />
-        <select
-          value={newParent}
-          onChange={(e) => setNewParent(Number(e.target.value))}
-          className={`${inputClass} max-w-[12rem]`}
-          aria-label="父级分类"
-        >
-          <option value={0}>作为顶级分类</option>
-          {flatOptions.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <Select
+          value={String(newParent)}
+          onChange={(v) => setNewParent(Number(v))}
+          options={parentOptions}
+          className="max-w-[12rem]"
+          menuWidth={240}
+          ariaLabel="父级分类"
+        />
         <button
           type="button"
           onClick={submit}

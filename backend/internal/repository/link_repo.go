@@ -52,6 +52,25 @@ func (r *LinkRepository) Update(link *model.FriendLink) error {
 	return nil
 }
 
+// UpdateChecks 批量写回检测结果。调用方传入的必须是刚从数据库读出的完整行，
+// 这里才敢用 Save（全字段）覆盖。
+//
+// 为什么放进一个事务：一轮巡检可能涉及几十条友链，逐条自动提交会各自 fsync
+// 一次；同一事务只提交一次，写放大差别明显。
+func (r *LinkRepository) UpdateChecks(links []model.FriendLink) error {
+	if len(links) == 0 {
+		return nil
+	}
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		for i := range links {
+			if err := tx.Save(&links[i]).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (r *LinkRepository) Delete(id uint) error {
 	res := r.db.Delete(&model.FriendLink{}, id)
 	if res.Error != nil {
@@ -77,6 +96,8 @@ func (r *LinkRepository) FindByID(id uint) (*model.FriendLink, error) {
 
 func (r *LinkRepository) List() ([]model.FriendLink, error) {
 	var links []model.FriendLink
-	err := r.db.Order("sort_order ASC, id ASC").Find(&links).Error
+	// 先分组再排序：前台按 group_name 聚合展示，同组内再按 sort_order 微调。
+	// 空分组名（''）自然排在最前，作为默认分组。
+	err := r.db.Order("group_name ASC, sort_order ASC, id ASC").Find(&links).Error
 	return links, err
 }

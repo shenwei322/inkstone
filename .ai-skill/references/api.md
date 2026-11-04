@@ -257,15 +257,17 @@ Body 字段：`{title, content, template, status, sort_order, show_in_nav}`
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| GET | `/links` | 公开 | 友链列表。**失效站点不返回 url，只给 masked_url** |
-| GET | `/admin/links` | 管理员 | 全部（含检测状态、检测时间） |
-| POST | `/admin/links` | 管理员 | 创建。Body: `{name, url, check_url?, icon_url?, description?, sort_order?}` |
-| PUT | `/admin/links/:id` | 管理员 | 更新 |
+| GET | `/links` | 公开 | 友链列表。**失效站点不返回 url，只给 masked_url + last_error（失效原因）**；每项带 `group_name`，列表已按 `(group_name, sort_order, id)` 排序，前端直接顺序归并即可分组 |
+| GET | `/admin/links` | 管理员 | 全部（含检测状态、检测时间、`group_name`） |
+| POST | `/admin/links` | 管理员 | 创建。Body: `{name, url, check_url?, icon_url?, description?, group_name?, sort_order?}` |
+| PUT | `/admin/links/:id` | 管理员 | 更新。字段全部可选，未提交的字段保持原值（指针绑定）；`group_name` 上限 20 字 |
 | DELETE | `/admin/links/:id` | 管理员 | 删除 |
 | POST | `/admin/links/check` | 管理员 | 检测全部 |
 | POST | `/admin/links/:id/check` | 管理员 | 检测单个 |
 
-**检测机制**：后台协程每 6 小时巡检，仅检测「超过 24 小时未检测」的链接。探测逻辑：HEAD 优先 → 失败回退 GET，`status < 500` 视为可达。失效链接会被**脱敏**（`MaskURL`）且前端禁止跳转。
+**检测机制**：后台协程每 6 小时巡检，仅检测「超过 24 小时未检测」的链接。探测逻辑：HEAD 优先 → 失败回退 GET，`status < 500` 视为可达。失效链接会被**脱敏**（`MaskURL`）且前端禁止跳转，同时把失败原因写进 `last_error`（「连接超时」「域名解析失败」「HTTP 503」「站点解析到内网或保留地址，已阻止探测」等，≤80 字），前台据此说明**为什么**失效。
+
+一轮检测最多 `checkConcurrency = 6` 个探测并发（`link_service.go`）：单次探测上限 15s，死链还要 HEAD+GET 各来一次，串行跑 10 个失效友链就是 5 分钟，管理端「检测全部」必然先超时。结果在一个事务里批量写回（`LinkRepository.UpdateChecks`）。
 
 ---
 

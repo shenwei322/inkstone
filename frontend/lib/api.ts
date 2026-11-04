@@ -1046,7 +1046,11 @@ export interface PublicFriendLink {
   masked_url: string
   icon_url?: string
   description?: string
+  /** 分组名（空串归入默认分组），前台据此分区展示 */
+  group_name?: string
   available: boolean
+  /** 不可达时后端给出的原因（如「连接超时」）；可达时不返回 */
+  last_error?: string
 }
 
 export interface AdminFriendLink {
@@ -1056,8 +1060,10 @@ export interface AdminFriendLink {
   check_url: string
   icon_url: string
   description: string
+  group_name: string
   sort_order: number
   available: boolean
+  last_error: string
   last_checked_at: string | null
   created_at: string
 }
@@ -1068,6 +1074,7 @@ export interface FriendLinkInput {
   check_url?: string
   icon_url?: string
   description?: string
+  group_name?: string
   sort_order?: number
 }
 
@@ -1120,7 +1127,10 @@ export function checkAllFriendLinks() {
 }
 
 export function checkFriendLink(id: number) {
-  return api<{ available: boolean }>(`/admin/links/${id}/check`, { method: 'POST', auth: true })
+  return api<{ available: boolean; last_error?: string }>(`/admin/links/${id}/check`, {
+    method: 'POST',
+    auth: true,
+  })
 }
 
 // ---------- File Manager API ----------

@@ -99,7 +99,21 @@ cd frontend && npm run build && npx eslint app components lib --ext .ts,.tsx
 
 ## 部署
 
-复制 `.env.example` 为 `.env` 并填写域名、数据库密码与 `JWT_SECRET`，然后按场景任选：
+**方式〇：一键安装脚本（全新服务器最快上手）**
+
+在装好 Docker 的 Linux 服务器上直接执行——自动克隆仓库、生成随机 `DB_PASSWORD` / `JWT_SECRET`、写入 `.env` 并构建启动：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shenwei322/inkstone/main/install.sh \
+  | bash -s -- --domain blog.example.com
+```
+
+- 无域名试用：把 `--domain …` 换成 `--no-domain`，装完用 `http://<服务器IP>:3000` 直接访问
+- 已克隆的仓库里执行 `./install.sh` 即可；重复执行 = 重新部署 / 升级（`git pull && ./install.sh --keep-env`）
+- 也支持离线镜像包安装（`--images-tar dist/inkstone-images-<版本>.tar`，免构建）
+- 全部参数说明：`./install.sh --help`（含 `--dry-run` 预览模式）
+
+手动部署：复制 `.env.example` 为 `.env` 并填写域名、数据库密码与 `JWT_SECRET`，然后按场景任选：
 
 **方式一：源码构建（有服务器与源码）**
 
@@ -151,6 +165,7 @@ deploy/                  部署资源
   scripts/rebuild.sh/.ps1 本机部署重建脚本
 docs/                    PoW 验证码拦截与优化报告
 scripts/dev-start.ps1    本地一键启动
+install.sh               新服务器一键安装
 .ai-skill/               项目知识库（给 AI 模型读的开发文档）
 ```
 

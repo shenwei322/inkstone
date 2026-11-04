@@ -264,12 +264,16 @@ type FriendLink struct {
     CheckURL      string     // 检测地址（空则用 URL）
     IconURL       string     // 图标
     Description   string
+    GroupName     string     // 分组名，列名 group_name（group 是 SQL 保留字）
     SortOrder     int
     Available     bool       // 最近检测是否可达
+    LastError     string     // 最近一次失败原因，可达时清空
     LastCheckedAt *time.Time // 最后检测时间
     CreatedAt, UpdatedAt time.Time
 }
 ```
+
+**分组**：`GroupName` 供前台分区展示，空串是默认分组。**列名必须显式写成 `group_name`**——`group` 是 SQL 保留字，gorm 按字段名自动映射会生成非法标识符，AutoMigrate 直接失败。列表查询按 `(group_name, sort_order, id)` 排序，前端顺序归并即可。
 
 **检测机制**：后台每 6 小时巡检 `LastCheckedAt` 超过 24 小时的链接。失效时公开接口**不返回 `url`**，只给 `masked_url`。
 

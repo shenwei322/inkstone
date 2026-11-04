@@ -616,8 +616,12 @@ AgentResult() *RebuildResult                             // 宿主代理写回�
 
 ### LinkService
 - `StartAutoCheck()` — 启动后台协程，每 6 小时检测「超过 24 小时未检测」的友链
-- `probeURL()` — HEAD 优先 → GET 回退，`status < 500` 视为可达
+- `probeURL()` — HEAD 优先 → GET 回退，`status < 500` 视为可达；返回 `probeResult{Available, Reason}`
+- `probeAndStore()` — **并发**探测（`checkConcurrency = 6`）后经 `UpdateChecks` 在一个事务里批量写回。串行时代单轮检测会随失效友链数线性拉长（每条约 30s），管理端请求必超时
+- `classifyProbeError()` — 把拨号/HTTP 错误压成中文短原因入库（先剥 `*url.Error` 重复的 URL，再按 `errBlockedHost` / 超时 / DNS / TLS 分支归类）
 - `MaskURL()` — 失效链接脱敏（`https://exa****.com`）
+- `FriendLink.LastError` — 最近一次失败原因（可达时清空），前台与后台都会展示
+- `FriendLink.GroupName` — 前台分组名（≤20 字，空串为默认分组）。列名固定 `group_name`：`group` 是 SQL 保留字，不写 `column:` 会让 AutoMigrate 生成非法 DDL
 
 ### FileService
 - `Save()` — 流式保存 + 上传限速（`CopyWithLimit`）

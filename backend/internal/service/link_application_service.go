@@ -213,7 +213,7 @@ func (s *LinkApplicationService) Approve(id uint, operatorID uint) (*model.Frien
 			}
 		}()
 		svc := NewLinkService(s.links, "")
-		_, _ = svc.CheckOne(linkID)
+		_, _, _ = svc.CheckOne(linkID)
 	}(link.ID)
 
 	return app, nil
