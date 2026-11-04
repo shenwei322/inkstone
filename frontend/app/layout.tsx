@@ -61,7 +61,37 @@ const THEME_INIT_SCRIPT = `(function(){try{var k=${JSON.stringify(THEME_STORAGE_
  */
 const ACCENT_INIT_SCRIPT = buildAccentInitScript()
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+/**
+ * 判断当前站点是否真的需要极验 gt4.js。
+ *
+ * gt4.js 用 beforeInteractive 加载，会在 hydration 前阻塞页面；而默认的验证码
+ * provider 是 lap，pow 用户更是完全不碰极验。对所有站点无条件加载等于让大多数
+ * 部署白等一个第三方脚本（还要预热两个极验域名）。
+ *
+ * 与 generateMetadata 用同一 URL + 同一 revalidate，Next 的数据缓存会去重，
+ * 不会真的多打一次接口。
+ *
+ * 注意 geetest_enabled 在 Public() 里未做布尔转换，是字符串 "true"/"false"，
+ * 必须与 'true' 比对——写成 if (cfg.geetest_enabled) 会永远为真。
+ */
+async function needsGeetestScript(): Promise<boolean> {
+  const base = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080/api/v1'
+  try {
+    const res = await fetch(`${base}/site-config`, { next: { revalidate: 30 } })
+    if (!res.ok) return false
+    const cfg = (await res.json()) as {
+      captcha_provider?: string
+      geetest_enabled?: string
+    }
+    return cfg.captcha_provider === 'geetest' && cfg.geetest_enabled === 'true'
+  } catch {
+    // 后端不可达：不加载第三方脚本，站点本身此时也不可用
+    return false
+  }
+}
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const withGeetest = await needsGeetestScript()
   return (
     <html lang="zh-CN" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full flex flex-col">
@@ -74,15 +104,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
         {/* 路由切换加载动画：GSAP 进度条，替代骨架图闪烁 */}
         <RouteLoader />
-        {/* 极验域名预热：提前完成 DNS/TLS 握手，缩短 gt4.js 与验证接口的建连等待 */}
-        <link rel="preconnect" href="https://static.geetest.com" />
-        <link rel="preconnect" href="https://gcaptcha4.geetest.com" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://static.geetest.com" />
-        {/* 极验第四代行为验证：要求与业务页面同步初始化，用 beforeInteractive 加载 */}
-        <Script
-          src="https://static.geetest.com/v4/gt4.js"
-          strategy="beforeInteractive"
-        />
+        {withGeetest && (
+          <>
+            {/* 极验域名预热：提前完成 DNS/TLS 握手，缩短 gt4.js 与验证接口的建连等待 */}
+            <link rel="preconnect" href="https://static.geetest.com" />
+            <link rel="preconnect" href="https://gcaptcha4.geetest.com" crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href="https://static.geetest.com" />
+            {/* 极验第四代行为验证：要求与业务页面同步初始化，用 beforeInteractive 加载。
+                仅在 provider=geetest 且总开关打开时渲染（见 needsGeetestScript）。 */}
+            <Script
+              src="https://static.geetest.com/v4/gt4.js"
+              strategy="beforeInteractive"
+            />
+          </>
+        )}
         <Providers>
           {/* 站点标题与 favicon：必须置于 SiteConfigProvider 内层（Providers 内），
               否则 useSiteConfig() 拿到的是 DEFAULT_CONFIG，后台改了 favicon 前台不生效。
