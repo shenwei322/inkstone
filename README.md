@@ -119,6 +119,8 @@ curl -fsSL https://raw.githubusercontent.com/shenwei322/inkstone/main/install.sh
 
 Manual deployment: copy `.env.example` to `.env` and fill in your domain, database password, and `JWT_SECRET`, then pick one of the following:
 
+> ⚠️ `JWT_SECRET` must be a random value (`openssl rand -hex 32`). If you keep the placeholder from the example, or use anything shorter than 32 characters, the backend **refuses to start** under `APP_ENV=production` — those values are public in this repository and anyone could forge an admin token with them.
+
 **Option 1: Build from source (server with the source tree)**
 
 ```bash

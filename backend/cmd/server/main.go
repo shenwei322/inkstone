@@ -25,12 +25,22 @@ import (
 func main() {
 	cfg := config.Load()
 
-	db := repository.NewDB()
-
-	// JWT 密钥强度提示：生产环境弱密钥可被离线爆破，所有令牌会同时失效
+	// JWT 密钥强度：生产环境用占位值或短密钥时**拒绝启动**，而不是只打 warning。
+	//
+	// 原因：默认值与 .env.example 里的占位串都公开在仓库中，任何读过源码的人
+	// 都能用它签发任意用户（含 admin）的令牌；只打日志会让这种部署「看起来
+	// 一切正常」地裸奔。开发环境不校验，本地起服务不受影响。
+	//
+	// 放在连库之前：配置错误比「连不上数据库」更根本，先报它免得排查方向跑偏。
+	if reason := cfg.InsecureSecretReason(); reason != "" {
+		log.Fatalf("[fatal] 拒绝启动：%s。请执行 `openssl rand -hex 32` 生成新密钥，"+
+			"写入 .env 的 JWT_SECRET 后重启（更换密钥会使所有已签发令牌失效，用户需重新登录）。", reason)
+	}
 	if len(cfg.JWTSecret) < 32 {
 		log.Printf("[warn] JWT_SECRET 长度 %d < 32，生产环境请使用更长的随机密钥（openssl rand -hex 32）", len(cfg.JWTSecret))
 	}
+
+	db := repository.NewDB()
 
 	// tokenManager 的 refresh 上限取自配置的 RememberTTL：让「记住我」的
 	// 服务端硬上限只有一个定义处，客户端传再长的 TTL 也会被截到这里。
@@ -326,6 +336,19 @@ func main() {
 		Message: "comment",
 	})
 
+	// 加密文章密码尝试限流：只对携带密码的请求计数，正常阅读不受影响。
+	// 全局限流 300 次/分钟对「4~6 位数字」的短密码太宽松，这里单独收紧。
+	articlePasswordLimit := middleware.ArticlePasswordLimit(
+		apiLimiter,
+		func() int {
+			if !securityEnabled() {
+				return 0
+			}
+			return 20
+		},
+		time.Minute,
+	)
+
 	// 每次带鉴权请求都回查数据库：封禁/删除的账号立即失效，且**角色以库为准**。
 	// 若角色沿用 JWT 里的旧 claim，管理员被降级后在 refresh TTL 内仍持有
 	// admin 权限（RequireRole 比对的正是该 claim）。
@@ -430,8 +453,8 @@ func main() {
 		articles := api.Group("/articles", optionalAuth())
 		{
 			articles.GET("", articleHandler.List)
-			articles.GET("/:id", articleHandler.Get)
-			articles.GET("/slug/:slug", articleHandler.GetBySlug)
+			articles.GET("/:id", articlePasswordLimit, articleHandler.Get)
+			articles.GET("/slug/:slug", articlePasswordLimit, articleHandler.GetBySlug)
 			// 相关文章推荐与上一篇/下一篇。
 			//
 			// 必须挂在 /slug/:slug 前缀下，不能写成 /articles/:slug/related：
@@ -441,7 +464,7 @@ func main() {
 			articles.GET("/slug/:slug/neighbors", articleHandler.NeighborsBySlug)
 			// 加密文章的解锁校验。与 GetBySlug 的 ?password= 等价，
 			// 单独端点让前端能区分「密码错了」与「文章取不到」。
-			articles.GET("/slug/:slug/unlock", articleHandler.UnlockArticle)
+			articles.GET("/slug/:slug/unlock", articlePasswordLimit, articleHandler.UnlockArticle)
 			articles.GET("/:id/comments", commentHandler.List)
 			articles.GET("/:id/reactions", reactionHandler.Stats)
 			// 发表评论：登录用户与游客共用。挂 OptionalAuth 组而非 authed 组

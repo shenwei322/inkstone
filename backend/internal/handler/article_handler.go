@@ -325,7 +325,10 @@ func (h *ArticleHandler) GetBySlug(c *gin.Context) {
 // articlePasswordOK 判断当前请求是否有权看这篇设了密码的文章。
 //
 // 作者本人永远免密（他要改自己的文章，不能把自己锁在外面）。
-// 其余人需要带 password 查询参数，用 bcrypt 比对。
+// 其余人需要提供访问密码，用 bcrypt 比对。
+//
+// 密码优先从 X-Article-Password 请求头读取（见 middleware.ArticlePasswordHeader）：
+// 放 URL 会进访问日志与 Referer。?password= 保留兼容旧链接。
 //
 // 刻意不做"会话记住已解锁文章"：那需要在服务端存一份
 // 「用户 × 文章」的解锁表，多一层状态、多一个过期策略，
@@ -340,7 +343,7 @@ func (h *ArticleHandler) articlePasswordOK(c *gin.Context, article *model.Articl
 			return true
 		}
 	}
-	return service.CheckViewPassword(article, c.Query("password"))
+	return service.CheckViewPassword(article, middleware.ArticlePasswordFromRequest(c))
 }
 
 // UnlockArticle handles GET /articles/slug/:slug/unlock?password=xxx.
@@ -366,7 +369,7 @@ func (h *ArticleHandler) UnlockArticle(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"unlocked": true, "has_password": true})
 		return
 	}
-	if service.CheckViewPassword(article, c.Query("password")) {
+	if service.CheckViewPassword(article, middleware.ArticlePasswordFromRequest(c)) {
 		c.JSON(http.StatusOK, gin.H{"unlocked": true, "has_password": true})
 		return
 	}

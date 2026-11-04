@@ -122,6 +122,10 @@ middleware.RequireRole(model.RoleAdmin)
   - `Allow(key, limit, window)` — 是否允许
   - `Reset(key)` — 重置（登录成功后调用，避免误伤）
 - `IPRateLimit(cfg)` — 按 IP 限流中间件，429 响应
+- `ArticlePasswordLimit(limiter, limitFn, window)`（`middleware/article_password.go`）— 加密文章密码尝试限流
+  - **只对携带密码的请求计数**（`X-Article-Password` 头或 `?password=`），普通阅读不受影响
+  - 2xx/3xx 视为通过 → `Reset(key)` 清零。加密文章每次拉详情都要带密码（不记住解锁状态），不清零会把正常读者锁死
+  - 默认 20 次/分钟/IP，`security_enabled=false` 时关闭
 - `ClientIP(c)` — 解析真实 IP（优先 X-Forwarded-For）
 
 ### TrafficStats（`middleware/stats.go`）
@@ -512,7 +516,7 @@ AdminView()                    // 管理视图（maskKeys 转为 xxx_set）
 
 **安全要点（Beta1.18 审查后补充）**：
 - compose backend 同样 `cap_drop: ALL` + `no-new-privileges`（Go 静态服务无需任何 capability）
-- `SecurityHeaders` 含 HSTS（max-age 1 年 + includeSubDomains）；JWT_SECRET<32 启动 Warn
+- `SecurityHeaders` 含 HSTS（max-age 1 年 + includeSubDomains）；**生产环境 JWT_SECRET 为占位值/短于 32 字符时拒绝启动**（`Config.InsecureSecretReason`，开发环境不校验）
 
 ### LogService（`service/log_service.go`，Beta1.12 增强）
 ```go

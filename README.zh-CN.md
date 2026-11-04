@@ -115,6 +115,8 @@ curl -fsSL https://raw.githubusercontent.com/shenwei322/inkstone/main/install.sh
 
 手动部署：复制 `.env.example` 为 `.env` 并填写域名、数据库密码与 `JWT_SECRET`，然后按场景任选：
 
+> ⚠️ `JWT_SECRET` 必须换成随机值（`openssl rand -hex 32`）。保留示例里的占位串、或长度不足 32 字符时，`APP_ENV=production` 下后端会**拒绝启动**——这些值公开在仓库里，任何人都能用它们伪造管理员令牌。
+
 **方式一：源码构建（有服务器与源码）**
 
 ```bash

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -248,6 +249,36 @@ func parseTrustedProxies(raw string) []string {
 		return append([]string(nil), defaultTrustedProxies...)
 	}
 	return out
+}
+
+// insecureJWTSecrets 是仓库里出现过的占位密钥。它们公开在源码与文档里，
+// 任何读过仓库的人都能拿它们签发任意用户（含 admin）的令牌。
+var insecureJWTSecrets = map[string]bool{
+	"dev-only-secret-change-in-production": true,
+	"change_me_64_char_random_string":      true,
+}
+
+// InsecureSecretReason 报告生产环境下 JWT 密钥不安全的理由；密钥可用时返回空串。
+//
+// 两类值出现在生产环境都等于「登录体系形同虚设」：
+//   - 占位密钥：仓库里公开的字符串，任何人都能伪造管理员令牌；
+//   - 短密钥（< 32 字节）：可被离线爆破，同样能伪造。
+//
+// 开发环境不校验：本地起服务不该被密钥长度挡住。生产环境由 main 直接拒绝启动
+// ——这里刻意不做成「只打 warning」，因为 warning 会被淹没在启动日志里，
+// 而站点看起来一切正常。
+func (c *Config) InsecureSecretReason() string {
+	if !strings.EqualFold(c.AppEnv, "production") {
+		return ""
+	}
+	secret := strings.TrimSpace(c.JWTSecret)
+	if secret == "" || insecureJWTSecrets[secret] {
+		return "JWT_SECRET 仍是仓库内置的占位值，任何人都能用它伪造管理员登录令牌"
+	}
+	if len(secret) < 32 {
+		return fmt.Sprintf("JWT_SECRET 只有 %d 个字符，短密钥容易被离线爆破", len(secret))
+	}
+	return ""
 }
 
 func Load() *Config {

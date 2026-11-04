@@ -97,3 +97,35 @@ func TestLoadDevelopmentCookiePolicy(t *testing.T) {
 		t.Errorf("开发会话 Cookie 名 = %q，想要 %q", cfg.SessionCookieName, SessionCookieNameInsecure)
 	}
 }
+
+// TestInsecureSecretReason 锁定「生产环境不安全 JWT 密钥必须被拒绝」。
+//
+// 这条规则是安全边界而不是体验选项：占位密钥公开在仓库里，任何读过源码
+// 的人都能签发 admin 令牌；短密钥可离线爆破。漏判等于登录体系形同虚设。
+// 开发环境必须放行——本地起服务不该被密钥长度挡住。
+func TestInsecureSecretReason(t *testing.T) {
+	cases := []struct {
+		name    string
+		env     string
+		secret  string
+		wantBad bool
+	}{
+		{"生产内置默认密钥", "production", "dev-only-secret-change-in-production", true},
+		{"生产 .env.example 占位串", "production", "change_me_64_char_random_string", true},
+		{"生产 31 字节密钥", "production", strings.Repeat("a", 31), true},
+		{"生产空密钥", "production", "", true},
+		{"生产 32 字节密钥", "production", strings.Repeat("a", 32), false},
+		{"开发内置默认密钥", "development", "dev-only-secret-change-in-production", false},
+		{"开发单字符密钥", "development", "x", false},
+		{"APP_ENV 大小写不敏感", "Production", "dev-only-secret-change-in-production", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := &Config{AppEnv: c.env, JWTSecret: c.secret}
+			reason := cfg.InsecureSecretReason()
+			if (reason != "") != c.wantBad {
+				t.Fatalf("InsecureSecretReason() = %q，期望判定为不安全=%v", reason, c.wantBad)
+			}
+		})
+	}
+}

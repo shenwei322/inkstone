@@ -132,6 +132,13 @@ interface RequestOptions {
    * access 已过期的时刻——那会让登出被 401 挡掉，用户点了退出却登不出去。
    */
   credentialsOnly?: boolean
+  /**
+   * 额外的请求头（如加密文章的 X-Article-Password）。
+   *
+   * 密码类凭据必须走请求头而不是查询参数：URL 会进 Nginx access log、
+   * 浏览器历史与站外链接的 Referer。
+   */
+  headers?: Record<string, string>
 }
 
 let refreshPromise: Promise<boolean> | null = null
@@ -198,10 +205,17 @@ export async function tryRefresh(): Promise<boolean> {
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, auth = false, optionalAuth = false, credentialsOnly = false } = options
+  const {
+    method = 'GET',
+    body,
+    auth = false,
+    optionalAuth = false,
+    credentialsOnly = false,
+    headers: extraHeaders,
+  } = options
 
   const doFetch = async (token: string | null) => {
-    const headers: Record<string, string> = {}
+    const headers: Record<string, string> = { ...extraHeaders }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (token) headers['Authorization'] = `Bearer ${token}`
     return fetch(`${API_BASE}${path}`, {
@@ -499,12 +513,16 @@ export function fetchArticleBySlug(slug: string) {
  * 带访问密码取文章详情（加密文章解锁后重新拉取用）。
  *
  * 后端刻意不做「会话记住已解锁」（见后端 articlePasswordOK 注释），
- * 每次拉加密文章都要带 password 查询参数——只调 unlock 校验通过后
- * 再拉一次不带密码的详情，拿到的还是 401。
+ * 每次拉加密文章都要带密码——只调 unlock 校验通过后再拉一次不带密码的
+ * 详情，拿到的还是 401。
+ *
+ * 密码走请求头而不是查询参数：URL 会进 Nginx access log、浏览器历史，
+ * 以及文章内外链的 Referer 头。后端同时兼容 ?password=（旧链接）。
  */
 export function fetchArticleBySlugWithPassword(slug: string, password: string) {
-  const qs = new URLSearchParams({ password }).toString()
-  return api<{ article: Article }>(`/articles/slug/${encodeURIComponent(slug)}?${qs}`)
+  return api<{ article: Article }>(`/articles/slug/${encodeURIComponent(slug)}`, {
+    headers: { 'X-Article-Password': password },
+  })
 }
 
 /**
@@ -550,9 +568,9 @@ export function updateArticle(id: number, input: Partial<ArticleInput>) {
  * 匿名可调（不带 auth）：401 时 api() 不会尝试刷新 token，直接抛错。
  */
 export function unlockArticle(slug: string, password: string) {
-  const qs = new URLSearchParams({ password }).toString()
   return api<{ unlocked: boolean; has_password: boolean }>(
-    `/articles/slug/${encodeURIComponent(slug)}/unlock?${qs}`,
+    `/articles/slug/${encodeURIComponent(slug)}/unlock`,
+    { headers: { 'X-Article-Password': password } },
   )
 }
 

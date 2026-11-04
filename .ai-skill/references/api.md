@@ -101,8 +101,8 @@
 |---|---|---|---|
 | GET | `/articles` | 可选 | 列表。Query: `?page=&page_size=&status=&category=&tag=&q=&order=` |
 | GET | `/articles/:id` | 可选 | 详情（会自动 +1 浏览量） |
-| GET | `/articles/slug/:slug` | 可选 | 按 slug 查详情（+1 浏览量）。**加密文章未带正确 `?password=` 时返回 401 + `need_password`，且不含正文** |
-| GET | `/articles/slug/:slug/unlock` | 公开 | 校验访问密码。`?password=xxx` → `{unlocked, has_password}`。与详情页的 `?password=` 等价，单独端点让前端区分「密码错了」与「文章取不到」 |
+| GET | `/articles/slug/:slug` | 可选 | 按 slug 查详情（+1 浏览量）。**加密文章需带 `X-Article-Password` 请求头（旧链接的 `?password=` 仍兼容）**，未带或错误时返回 401 + `need_password`，且不含正文 |
+| GET | `/articles/slug/:slug/unlock` | 公开 | 校验访问密码。密码走 `X-Article-Password` 请求头（`?password=` 兼容旧链接）→ `{unlocked, has_password}`。单独端点让前端区分「密码错了」与「文章取不到」。**带密码的请求按 IP 限流 20 次/分钟，校验成功后计数清零** |
 | GET | `/articles/slug/:slug/related` | 公开 | 相关文章推荐。Query: `?limit=`（默认 4，上限 10） |
 | GET | `/articles/slug/:slug/neighbors` | 公开 | 上一篇/下一篇。`{prev, next}` |
 | GET | `/articles/:id/comments` | 公开 | 评论列表 |
