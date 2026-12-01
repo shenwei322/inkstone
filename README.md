@@ -19,6 +19,25 @@ still maintain five years from now: no plugin sprawl, no monthly fees, no surpri
 
 > **Language note**: the visitor site, the admin dashboard, and the `docs/` + `.ai-skill/` documentation currently ship with Simplified Chinese copy only — the project is Chinese-first by design. Application-level i18n (including an English UI) is **not implemented yet**; this README is bilingual, the product itself is not.
 
+## Screenshots
+
+<p align="center">
+  <img src="./docs/images/home.png" alt="InkStone visitor site: article list with categories, tags, excerpts and search" width="100%">
+</p>
+
+<p align="center">
+  <img src="./docs/images/post.png" alt="Article page: auto-generated table of contents and syntax-highlighted code blocks" width="49%">
+  <img src="./docs/images/admin.png" alt="Admin dashboard: overview, server resources and traffic trends" width="49%">
+</p>
+
+<p align="center">
+  <img src="./docs/images/mobile.png" alt="InkStone on a phone: fully responsive article list" width="240">
+</p>
+
+<p align="center">
+  <sub>Visitor site · article page with table of contents and code highlighting · admin overview · mobile layout</sub>
+</p>
+
 ## Features
 
 ### Content authoring

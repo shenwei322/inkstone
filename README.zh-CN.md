@@ -14,6 +14,25 @@ InkStone（砚石）把整套博客系统装进一次部署：后端 **Go + Gin 
 
 > **语言说明**：本文档为简体中文版，英文版见 [README.md](./README.md)。系统界面（访客站与后台）以及 `docs/`、`.ai-skill/` 文档目前均为简体中文——项目按中文优先设计，**尚未实现界面多语言（i18n）**。
 
+## 界面预览
+
+<p align="center">
+  <img src="./docs/images/home.png" alt="InkStone 访客站首页：文章列表、分类标签、摘要与搜索" width="100%">
+</p>
+
+<p align="center">
+  <img src="./docs/images/post.png" alt="文章页：自动生成的目录与代码块语法高亮" width="49%">
+  <img src="./docs/images/admin.png" alt="管理后台概览：数据统计、服务器资源与访问趋势" width="49%">
+</p>
+
+<p align="center">
+  <img src="./docs/images/mobile.png" alt="InkStone 移动端：文章列表自适应布局" width="240">
+</p>
+
+<p align="center">
+  <sub>访客站 · 带目录与代码高亮的文章页 · 后台概览 · 移动端布局</sub>
+</p>
+
 ## 特性
 
 ### 内容创作
