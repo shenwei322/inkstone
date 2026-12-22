@@ -32,6 +32,7 @@ Go + Gin + GORM + PostgreSQL 后端，Next.js 15 + React 19 前端，Docker 部�
 | Markdown 渲染 | 编辑前端 `marked` → 保存 HTML（后端 bluemonday 消毒）；预览高亮用 `highlight.js/lib/common`（主题在 `globals.css`，仅前端 DOM 后处理，不入库） |
 | 动画库 | GSAP 3.15（framer-motion 已彻底移除）；`components/motion.tsx` 封装 + `route-loader.tsx` 路由进度条 + `page-loader.tsx` 加载动画，**无 `.skeleton` 骨架图** |
 | IP 记录与封禁 | 两套机制别混：`security_*` 是**请求级**限流（超预算 429，不拉黑）；`ip_guard_*` 是**来源级**封禁（超阈值整个 IP 403）。访问明细表 `ip_access_logs` 存**明文 IP + 路径**（与 `VisitorDay` 只存哈希是两回事），按 `(ip, path_hash, 分钟)` 合并累加 `hits`，默认保留 7 天。默认**只记录不自动封**（`ip_guard_auto_ban=false`）；白名单 `ip_guard_whitelist` 是逃生通道，命中即放行且拒绝被封。后台页 `/admin/ip-access`，配置在「安全防护」页 |
+| 元旦进入特效 | `components/new-year-effect.tsx`（挂在根 layout `Providers` 内、`MaintenanceGate` 内，维护页激活时不挂载）：全屏 canvas 烟花/金粉/飘雪 + 居中「元旦快乐」欢迎层（`createPortal` 到 `body`，`pointer-events-none` 不挡交互，仅「跳过」按钮可点）。开关 `new_year_effect_enabled`（默认 `true`）+ 时机 `new_year_effect_mode`（`auto` 默认仅北京时间 12/31–1/1 展示 / `always` 始终展示）。`sessionStorage` 每会话只播一次；`prefers-reduced-motion` 降级为静态欢迎层；后台/登录/注册页及维护模式不触发；移动端粒子自动减量；标签页隐藏暂停 rAF |
 
 ## 目录导航
 
@@ -63,6 +64,7 @@ frontend/                         # 访客站（Next.js App Router）
   components/admin-tabs.tsx         # 后台分段标签页（AdminTabs / AdminTabPanel），仅用于同源功能切换
   components/motion.tsx             # GSAP 动画封装（PageTransition/Reveal/Stagger/Presence/hoverTapScale 等）
   components/route-loader.tsx       # 路由切换 GSAP 顶部进度条（挂在根 layout）
+  components/new-year-effect.tsx    # 元旦进入特效（canvas 烟花/金粉/飘雪 + 「元旦快乐」欢迎层，挂在根 layout）
   components/page-loader.tsx        # PageLoading / RowLoading / Spinner 加载动画（替代骨架图）
 deploy/
   update-agent.sh / .ps1          # 宿主更新代理：读待更新清单 → 重建 → 重启 → 回报结果
@@ -141,6 +143,8 @@ errorResponse(c, err)                  // 统一错误响应
 - **正文增强样式挂 `.prose-reading`，不要写 `.prose xxx`**：`proseBody` 里的 `prose-reading` 标记类专用于「只影响文章正文、不影响后台编辑器预览」的样式（阅读宽度 84ch、h2/h3 竖线、首段导语、外链箭头）。编辑器预览（`markdown-editor` / `rich-editor` / `article-preview`）用的是裸 `prose max-w-none`，所以增强了 `.prose` 会让后台编辑区跟着变样。**调正文阅读宽度只改 `.prose-reading` 的 `max-width`**——改详情页外层 `max-w-*` 无效，正文被 `ch` 单位锁死
 - `.prose-reading` 与 `max-w-none` specificity 相同（都是单类），靠源码顺序决定胜负：`globals.css` 的 `@import "tailwindcss"` 在最前，规则写在文件后段即生效
 - 动画统一用 `components/motion.tsx` 的 GSAP 封装：`PageTransition` / `Reveal` / `StaggerList` / `StaggerItem` / `HoverLift` / `InView` / `Presence` / `hoverTapScale` / `hoverLift` / `useReveal` / `CountUp`；**framer-motion 已彻底移除，禁止再引入**
+- 弹窗/浮层用 `createPortal` 到 `document.body`，入场/退场用 CSS keyframes 不用 GSAP opacity（避免首帧透明/看门狗问题）；读取 `localStorage` / 一次性客户端状态用 `useSyncExternalStore` 或异步回调，避免 effect 内同步 setState
+- 无限循环动画必须走 `createLoop` / `releaseLoop`（标签页隐藏时自动暂停）；canvas 的 `requestAnimationFrame` 循环同样要在 `document.hidden` 时暂停、卸载时 `cancelAnimationFrame` 并移除监听；尊重 `prefers-reduced-motion`，移动端按窗口宽度减量
 - 路由切换由根 layout 的 `RouteLoader`（GSAP 顶部进度条）接管；页面数据 loading 态统一 `components/page-loader.tsx` 的 `PageLoading` / `RowLoading` / `Spinner`，**全站不使用 `.skeleton` 骨架图**
 - 后台页头与列表空态统一用 `components/admin-page.tsx` 的 `AdminPageHeader` / `AdminEmpty`，不要再手写 `<h1>` 页头或虚线空态；后台页面内**不要再用 `PageTransition`**（`admin/layout.tsx` 的 `Reveal` 已负责入场）
 - **React Compiler 规则**：组件体内不要写 `useCallback`（`preserve-manual-memoization` 会报 error），动画函数提到模块级

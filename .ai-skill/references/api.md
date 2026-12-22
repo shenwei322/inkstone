@@ -338,6 +338,8 @@ Body 字段：`{title, content, template, status, sort_order, show_in_nav}`
   "wallpaper_overlay": "0",
   "wallpaper_saturate": "100",
   "article_sidebar": "true",
+  "new_year_effect_enabled": true,
+  "new_year_effect_mode": "auto",
   "captcha": {
     "provider": "none",
     "site_key": "",

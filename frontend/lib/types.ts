@@ -190,6 +190,10 @@ export interface SiteSettings {
   guest_comment_free?: boolean
   /** 游客评论是否必须填写邮箱 */
   guest_comment_email?: boolean
+  /** 元旦进入特效总开关（默认 true，仅在元旦窗口 12/31–1/1 北京时间展示） */
+  new_year_effect_enabled?: boolean
+  /** 元旦进入特效展示时机：auto（仅元旦窗口）| always（始终展示，便于预览/常驻氛围） */
+  new_year_effect_mode?: string
 }
 
 export interface ArticleListResponse {

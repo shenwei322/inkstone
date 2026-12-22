@@ -150,6 +150,18 @@ const (
 	SettingGuestComment      = "guest_comment"       // "true"/"false" 是否允许未登录访客发表评论（默认 false）
 	SettingGuestCommentFree  = "guest_comment_free"  // "true"/"false" 游客评论是否免于先审后发（默认 false）
 	SettingGuestCommentEmail = "guest_comment_email" // "true"/"false" 游客评论是否必填邮箱（默认 false）
+
+	// 元旦进入特效：元旦期间访客进入站点时播放的节日特效。
+	// enabled 控制总开关（默认开启）；mode=auto 仅在元旦窗口（12/31-1/1，北京时间）
+	// 自动展示，mode=always 则任意时间进入都展示（方便自测或长期渲染节日氛围）。
+	SettingNewYearEffectEnabled = "new_year_effect_enabled" // "true"/"false"，默认 true
+	SettingNewYearEffectMode    = "new_year_effect_mode"    // "auto"（默认）| "always"
+)
+
+// 元旦进入特效的展示时机取值。
+const (
+	NewYearEffectModeAuto   = "auto"
+	NewYearEffectModeAlways = "always"
 )
 
 var settingDefaults = map[string]string{
@@ -206,6 +218,10 @@ var settingDefaults = map[string]string{
 	SettingGuestComment:      "false",
 	SettingGuestCommentFree:  "false",
 	SettingGuestCommentEmail: "false",
+
+	// 元旦进入特效：默认开启，但 auto 模式只在元旦窗口内展示，平时对访客零打扰。
+	SettingNewYearEffectEnabled: "true",
+	SettingNewYearEffectMode:    NewYearEffectModeAuto,
 
 	SettingEmailCodeOnRegister: "false",
 	SettingEmailCodeOnLogin:    "false",
@@ -461,6 +477,11 @@ func (s *SettingsService) Update(payload map[string]any) error {
 		if lapHiddenKeys[key] && strings.TrimSpace(value) == "" {
 			continue
 		}
+		// 节日特效展示时机只接受两个已知取值，非法值回退 auto，避免写入
+		// 前端无法识别的模式导致开关语义漂移。
+		if key == SettingNewYearEffectMode && value != NewYearEffectModeAuto && value != NewYearEffectModeAlways {
+			value = NewYearEffectModeAuto
+		}
 		// 侧边栏「自定义 HTML」小工具会被前台直接 innerHTML 注入到每个访客
 		// 页面，必须在写入前消毒（这是设置项里唯一的 HTML 通道）。
 		if key == SettingSidebarWidgets {
@@ -551,6 +572,12 @@ func (s *SettingsService) Public() (map[string]any, error) {
 			out[k] = v == "true"
 			continue
 		}
+		// 元旦进入特效开关必须是布尔值：前端用 checked={enabled} / if (enabled) 判断，
+		// 字符串 "false" 在 JS 里是真值，会把关闭误判成开启。
+		if k == SettingNewYearEffectEnabled {
+			out[k] = v == "true"
+			continue
+		}
 		// 导航自动隐藏：开关下发布尔值、两个距离下发数字，
 		// 理由同上 —— 前端要直接拿来做比较与阈值判断，
 		// 字符串 "200" > 150 会得到 true（字符串比较），数值才不会出错。
@@ -596,6 +623,11 @@ func (s *SettingsService) AdminView() (map[string]any, error) {
 		// 与 Public() 保持一致：后台也拿到布尔值，设置页才能用受控开关
 		// （字符串 "false" 在 JS 里为真，复选框会显示成勾选状态）。
 		if k == SettingGuestComment || k == SettingGuestCommentFree || k == SettingGuestCommentEmail {
+			out[k] = v == "true"
+			continue
+		}
+		// 元旦进入特效开关：与 Public() 一致，后台设置页拿到布尔值才能绑定受控开关。
+		if k == SettingNewYearEffectEnabled {
 			out[k] = v == "true"
 			continue
 		}

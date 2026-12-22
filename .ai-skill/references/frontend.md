@@ -477,6 +477,16 @@ useEffect/事件回调里 `gsap.to/fromTo`，用 `prefersReducedMotion()` 守卫
 菜单/对话框这类浮层用更高不透明度（92%）避免与背后内容打架。
 另有两段无障碍降级：`prefers-reduced-transparency` 退回实心，`prefers-reduced-motion` 关掉模糊。
 
+### 元旦进入特效（`components/new-year-effect.tsx`）
+挂在根布局 `app/layout.tsx` 的 `<Providers>` 内、`<MaintenanceGate>` 内（必须能读到 `useSiteConfig()` 的 `newYearEffectEnabled` / `newYearEffectMode`；维护页激活时自动不挂载）。
+
+- **触发条件**：`site.loaded && newYearEffectEnabled` 且（`newYearEffectMode === 'always'` 或当前时间处于北京时间 12/31–1/1 窗口）；排除 `/admin`、`/admin/*`、`/login`、`/register` 与维护模式（已播放期间跳入这些页面立即收起）。窗口用固定 UTC+8 偏移计算，不依赖访客本机时区。
+- **每会话一次**：`sessionStorage` 键 `inkstone_new_year_seen_v1`（`try/catch` 兼容隐私模式），首次展示后写入；刷新或站内路由跳转不再重复。
+- **视觉**：`createPortal` 到 `document.body` 的 `fixed inset-0 z-[119] pointer-events-none` 层（低于 Toast 120 / 弹窗 200+ / 路由进度条 140，不遮挡任何交互）；canvas 绘制烟花爆点（径向扩散 + 重力 + 二次方透明衰减）、底部上飘金粉与顶部飘落雪花；居中欢迎层含「新年伊始 · 万事胜意」徽章、「元旦快乐」标题、副标题与「跳过祝福，进入站点」按钮（仅该按钮 `pointer-events-auto`）。
+- **退出**：欢迎层 6.2s 后自动加 `.newyear-leave` 触发 CSS 退场动画再卸载；点跳过立即退场。入场/退场/文字浮现全走 `globals.css` 的 `newyear-*` keyframes，仅金色光晕用 `opacity` 呼吸（`blur` 元素不做 transform）。
+- **无障碍与性能**：`prefers-reduced-motion` 时只渲染静态欢迎层（3.6s 后收起，退场仅淡出不做缩放），不启 canvas/rAF；`document.hidden` 时经 `visibilitychange` 真正停止 rAF、恢复可见后继续；卸载时 `cancelAnimationFrame` 并移除 `resize` / `visibilitychange` 监听；窄屏（<640px）减少粒子上限与爆点频率。
+- **后台配置**：「站点设置 → 节日特效」Section 提供总开关与展示时机选择（`auto` 仅元旦期间 / `always` 始终展示）。
+
 ### 菜单图标（`components/menu-icon.tsx`）
 36 个 lucide 图标的注册表 + `IconPicker` 选择器。`MenuIcon({name})` 按名字渲染。
 > **注意**：`Github` 等品牌图标已被新版 lucide 移除，用 `GitBranch` 替代。
@@ -1013,6 +1023,7 @@ className="menu-item menu-item-active flex items-center gap-2.5 px-3 py-2 text-s
 3. `site-config-context.tsx` 手动解构成字段
 4. 使用处 `useSiteConfig()` 取值
 5. 若该字段要被 admin 后台表单编辑，同步加进 `frontend/lib/types.ts` 的 `SiteSettings`（TS 报错的常见点）
+6. 布尔开关在 `settings_service.Public()` / `AdminView()` 里转成布尔值下发（字符串 `"false"` 在 JS 里是真值）；需要校验取值范围的字段在 `Update()` 里做回退（参考 `new_year_effect_mode`）
 
 ### 调试站点配置
 ```ts

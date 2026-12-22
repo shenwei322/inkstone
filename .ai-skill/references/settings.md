@@ -177,6 +177,14 @@
 **通知是旁路功能**：`mailer.CommentNotifier` 发送失败只 `log.Printf`，
 绝不让评论本身发表失败。SMTP 未配置时静默跳过。
 
+### 元旦进入特效
+| Key | 默认值 | 说明 |
+|---|---|---|
+| `new_year_effect_enabled` | `true` | 元旦进入特效总开关。开启后访客进入站点时播放全屏烟花/金粉/飘雪 + 「元旦快乐」欢迎层（`components/new-year-effect.tsx`），每次会话只播一次 |
+| `new_year_effect_mode` | `auto` | 展示时机：`auto` 仅北京时间 12/31–1/1 自动展示（平时对访客零打扰）；`always` 任意时间始终展示（便于提前预览或长期保留氛围）。`Update()` 对非法取值回退 `auto` |
+
+两个设置均下发到 `/site-config` 与 `/admin/settings`；`new_year_effect_enabled` 在 `Public()` 与 `AdminView()` 中**转成布尔值**（避免字符串 `"false"` 被 JS 当真值），前端在「站点设置 → 节日特效」Section 提供开关与模式选择。特效排除 `/admin`、`/admin/*`、`/login`、`/register` 与维护模式；`prefers-reduced-motion` 时降级为静态欢迎层。
+
 ### 图片处理（上传时自动生成）
 由**环境变量**控制（不是后台设置，避免每次上传都查库）：
 | 环境变量 | 默认值 | 说明 |

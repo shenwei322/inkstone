@@ -82,6 +82,9 @@ export interface SiteConfig {
   guestCommentFree: boolean
   /** 游客评论是否必须填写邮箱 */
   guestCommentEmail: boolean
+  /** 元旦进入特效：总开关与展示时机（auto=仅元旦窗口 12/31–1/1 北京时间，always=始终展示） */
+  newYearEffectEnabled: boolean
+  newYearEffectMode: 'auto' | 'always'
   /** 友情链接页显示内容（后台友链管理页编辑） */
   friendLinksTitle: string
   friendLinksIntro: string
@@ -148,6 +151,9 @@ const DEFAULT_CONFIG: SiteConfig = {
   guestComment: false,
   guestCommentFree: false,
   guestCommentEmail: false,
+  // 元旦进入特效：默认开启 auto，与后端 settingDefaults 一致；窗口外不渲染任何东西
+  newYearEffectEnabled: true,
+  newYearEffectMode: 'auto',
   friendLinksTitle: '友情链接',
   friendLinksIntro: '',
   loaded: false,
@@ -190,6 +196,8 @@ interface RawSiteConfig {
   guest_comment?: boolean
   guest_comment_free?: boolean
   guest_comment_email?: boolean
+  new_year_effect_enabled?: boolean
+  new_year_effect_mode?: string
   friend_links_title?: string
   friend_links_intro?: string
 }
@@ -270,6 +278,9 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
           guestComment: cfg.guest_comment === true,
           guestCommentFree: cfg.guest_comment_free === true,
           guestCommentEmail: cfg.guest_comment_email === true,
+          // 元旦进入特效：缺省视为开启 auto（兼容未升级后端），非法模式回退 auto
+          newYearEffectEnabled: cfg.new_year_effect_enabled !== false,
+          newYearEffectMode: cfg.new_year_effect_mode === 'always' ? 'always' : 'auto',
           sidebarPosition: cfg.sidebar_position === 'left' ? 'left' : 'right',
   // 后端已把这三个键转成布尔/数字下发；这里再兜一层 ?? 默认值，
   // 以兼容未升级的后端（缺键时不会变成 undefined 导致比较失效）。

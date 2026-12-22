@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Globe, Image as ImageIcon, ImagePlus, Mail, Send, ShieldCheck, Trash2 } from 'lucide-react'
+import { Globe, Image as ImageIcon, ImagePlus, Mail, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import {
   fetchAdminSettings,
   sendTestMail,
@@ -308,6 +308,9 @@ export default function AdminSettingsPage() {
         guest_comment: extra.guest_comment ?? false,
         guest_comment_free: extra.guest_comment_free ?? false,
         guest_comment_email: extra.guest_comment_email ?? false,
+        // 元旦进入特效：白名单同样必须手动列出，漏了开关与模式永远保存不上
+        new_year_effect_enabled: extra.new_year_effect_enabled ?? true,
+        new_year_effect_mode: extra.new_year_effect_mode ?? 'auto',
       }
       if (smtpPass) payload.smtp_pass = smtpPass
       return updateAdminSettings(payload)
@@ -474,6 +477,38 @@ export default function AdminSettingsPage() {
             overlay={(form as unknown as Record<string, string>).wallpaper_overlay ?? '0'}
             saturate={(form as unknown as Record<string, string>).wallpaper_saturate ?? '100'}
           />
+        </Section>
+
+        <Section icon={<Sparkles className="h-4 w-4 text-amber-500" />} title="节日特效">
+          <div className="divide-y divide-border">
+            <Toggle
+              checked={form.new_year_effect_enabled !== false}
+              onChange={(v) => update('new_year_effect_enabled', v)}
+              label="元旦进入特效"
+              desc="访客进入站点时播放烟花与「元旦快乐」欢迎层；默认仅在元旦（12/31–1/1，北京时间）自动出现，移动端自动减量，并尊重系统「减少动效」偏好"
+            />
+            {form.new_year_effect_enabled !== false && (
+              <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">展示时机</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    「仅元旦期间」平时对访客零打扰；「始终展示」适合提前预览或长期保留节日氛围
+                  </p>
+                </div>
+                <Select
+                  value={form.new_year_effect_mode ?? 'auto'}
+                  onChange={(v) => update('new_year_effect_mode', v)}
+                  size="md"
+                  className="w-full rounded-lg sm:w-48"
+                  ariaLabel="元旦特效展示时机"
+                  options={[
+                    { value: 'auto', label: '仅元旦期间（12/31–1/1）' },
+                    { value: 'always', label: '始终展示' },
+                  ]}
+                />
+              </div>
+            )}
+          </div>
         </Section>
 
         <Section

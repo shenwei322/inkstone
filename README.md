@@ -52,6 +52,7 @@ still maintain five years from now: no plugin sprawl, no monthly fees, no surpri
 - Automatic table of contents, syntax highlighting, back-to-top, and one-click sharing
 - Dark/light theme toggle, custom wallpaper, custom site icon, and configurable sidebar widgets (including sanitized custom HTML)
 - GSAP-powered page transitions and entrance animations; fully responsive on mobile
+- **New Year entrance effect**: full-screen fireworks, gold dust, and falling snow behind a "Happy New Year" welcome layer when visitors arrive — shown automatically only around New Year (Dec 31–Jan 1, Beijing time) by default, with dashboard options to show it year-round or turn it off. Plays once per session, respects `prefers-reduced-motion`, thins out on small screens, and never blocks page interaction
 
 ### Users & security
 

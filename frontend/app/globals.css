@@ -1860,3 +1860,108 @@ body.has-wallpaper .article-toc-card {
     animation: none;
   }
 }
+
+/* ============================================================================
+   元旦进入特效（components/new-year-effect.tsx）
+   ----------------------------------------------------------------------------
+   欢迎层与文字入场/退场全部走 CSS keyframes（不碰 GSAP opacity）；
+   金色光晕只做 opacity 呼吸（避免对 blur 元素做 transform 每帧重绘）。 */
+.newyear-welcome {
+  animation: newyear-welcome-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.newyear-welcome.newyear-leave {
+  animation: newyear-welcome-out 0.36s ease forwards;
+}
+
+.newyear-title {
+  animation: newyear-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+
+.newyear-sub {
+  animation: newyear-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+}
+
+.newyear-stamp {
+  animation: newyear-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
+}
+
+/* 减少动效：不做入场/位移动画，仅保留静止展示（由 JS 提前自动收起） */
+.newyear-welcome.newyear-welcome-static {
+  animation: none;
+}
+
+.newyear-welcome.newyear-welcome-static.newyear-leave {
+  animation: newyear-fade-out 0.2s ease forwards;
+}
+
+.newyear-welcome-static .newyear-title,
+.newyear-welcome-static .newyear-sub,
+.newyear-welcome-static .newyear-stamp {
+  animation: none;
+}
+
+.newyear-glow {
+  animation: newyear-glow-breathe 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes newyear-welcome-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes newyear-welcome-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes newyear-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes newyear-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes newyear-glow-breathe {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .newyear-welcome:not(.newyear-leave),
+  .newyear-title,
+  .newyear-sub,
+  .newyear-stamp,
+  .newyear-glow {
+    animation: none;
+  }
+}

@@ -7,6 +7,7 @@ import { Navbar } from "@/components/navbar";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteWallpaper } from "@/components/site-wallpaper";
 import { SiteHead } from "@/components/site-head";
+import { NewYearEffect } from "@/components/new-year-effect";
 import { RouteLoader } from "@/components/route-loader";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { buildAccentInitScript } from "@/lib/accent";
@@ -128,6 +129,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <Navbar />
             <main className="flex-1">{children}</main>
             <SiteFooter />
+            {/* 元旦进入特效：挂在 Providers 内层才能读到 site-config；放在 MaintenanceGate 内，维护页激活时自动不挂载 */}
+            <NewYearEffect />
           </MaintenanceGate>
         </Providers>
       </body>
