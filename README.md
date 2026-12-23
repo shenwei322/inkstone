@@ -13,7 +13,7 @@ without ever touching the code.
 Personal column or multi-author publication, InkStone is built to be the blog you can
 still maintain five years from now: no plugin sprawl, no monthly fees, no surprises.
 
-✍️ Two editors · 🛡️ Three CAPTCHA providers · 🔄 Version notifications (manual upgrades) · 🌏 Bilingual docs
+✍️ Two editors · 🛡️ Three CAPTCHA providers · 🎆 New Year entrance effect · 🔄 Version notifications (manual upgrades) · 🌏 Bilingual docs
 
 **Beta1.29** · [MIT License](./LICENSE) · [github.com/shenwei322/inkstone](https://github.com/shenwei322/inkstone)
 
@@ -75,7 +75,7 @@ still maintain five years from now: no plugin sprawl, no monthly fees, no surpri
 
 ### Admin dashboard
 
-A built-in `/admin` dashboard covers: overview, articles (recycle bin included), pages, categories and tags, comments, friend links, files, users, appearance, security, IP access control, site logs, sitemap, and system maintenance (version checks and data backups). The sidebar groups navigation into Content / Site / Security / System, and related screens live behind tabs on a single page.
+A built-in `/admin` dashboard covers: overview, articles (recycle bin included), pages, categories and tags, comments, friend links, files, users, appearance, security, IP access control, site logs, sitemap, and system maintenance (version checks and data backups). The sidebar groups navigation into Content / Site / Security / System, and related screens live behind tabs on a single page. Site settings include a "Festival effects" section to toggle the New Year entrance effect and pick when it shows (New Year only / always).
 
 ## Tech stack
 
